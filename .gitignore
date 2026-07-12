@@ -1,0 +1,74 @@
+# ── Python ──────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.whl
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage/
+htmlcov/
+*.pyc
+*.pyo
+
+# ── Rust ────────────────────────────────────────────────
+renderer/target/
+**/target/
+Cargo.lock
+
+# ── C++ ─────────────────────────────────────────────────
+audio-engine/build/
+ffmpeg-engine/build/
+**/build/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
+*.lib
+*.a
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+Makefile
+.ninja
+.vscode/
+
+# ── DocShort Project / Working Dir ─────────────────────
+~/.docshort/
+.docshort_projects/
+
+# ── IDE / Editor ───────────────────────────────────────
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+.vscode/
+.visualstudio/
+
+# ── Environment / Secrets ──────────────────────────────
+.env
+.env.local
+*.key
+*.pem
+**/secrets/
+
+# ── Logs / Temp ────────────────────────────────────────
+*.log
+*.tmp
+temp/
+tmp/
+
+# ── OS ──────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,36 @@
+project:
+  duration: 120
+  default_tone: educational
+  output_dir: ./output
+
+ai:
+  model: grok-1
+  api_endpoint: https://api.x.ai/v1
+  max_retries: 3
+  timeout_seconds: 60
+
+assets:
+  stock_sources:
+    - pexels
+    - unsplash
+  max_resolution: [1920, 1080]
+  fallback_to_sd: true
+
+render:
+  fps: 24
+  resolution:
+    width: 1920
+    height: 1080
+  video_codec: h264
+  audio_codec: aac
+  quality: high
+
+logging:
+  level: INFO
+  file: docshort.log
+  json_lines: true
+
+cache:
+  max_disk_size_mb: 1024
+  in_memory_max_items: 100
+  ttl_seconds: 86400

@@ -1,0 +1,51 @@
+{
+  "aitl_schema": "Project.1",
+  "metadata": {
+    "topic": "Minimal Test",
+    "duration": 5,
+    "tone": "educational"
+  },
+  "timeline": {
+    "scenes": [
+      {
+        "id": "scene-001",
+        "time_range": {
+          "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+          "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+        },
+        "tracks": [
+          {
+            "id": "video-001",
+            "track_type": "video",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+                },
+                "clip": {
+                  "asset_ref": "img-placeholder",
+                  "effects": []
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "assets": {
+    "img-placeholder": {
+      "type": "image",
+      "source": "builtin",
+      "url": "builtin://solid/000022",
+      "checksum": "placeholder"
+    }
+  },
+  "render": {
+    "resolution": { "width": 640, "height": 360 },
+    "fps": 24,
+    "video_codec": "h264",
+    "audio_codec": "aac"
+  }
+}
