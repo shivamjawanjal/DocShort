@@ -61,27 +61,61 @@ class DocShortApp:
 
 **Purpose:** Load, merge, validate, and provide access to all configuration values.
 
+**Source files:** `src/docshort/config/`
+- `models.py` — Pydantic models (ProjectConfig, AIConfig, AssetConfig, RenderConfig, LoggingConfig, CacheConfig, Config)
+- `exceptions.py` — ConfigError, ConfigFileNotFoundError, ConfigParseError, ConfigValidationError, ConfigMergeError, ConfigTypeError
+- `defaults.py` — Loads packaged defaults.yaml via importlib.resources
+- `loader.py` — YAML/JSON file loading with format detection; deep merge utility
+- `schema.py` — Pydantic-based validation, partial validation, value coercion
+- `environment.py` — DOCSHORT__ prefixed env var overrides with type coercion
+- `manager.py` — ConfigManager with 6-layer precedence merging
+
 **Responsibilities:**
 - Load defaults from packaged `defaults.yaml`
-- Merge user config file (optional `--config` flag)
+- Load optional user config file (YAML/JSON)
+- Load optional project-level config file
+- Load `DOCSHORT__` prefixed environment variable overrides
 - Merge CLI flag overrides
-- Validate against config schema
-- Provide typed accessors to all config values
+- Support runtime programmatic overrides
+- Validate all values against typed Pydantic models
+- Provide frozen, validated `Config` object to all downstream modules
 
 **Inputs:**
-- Defaults YAML (bundled in package)
-- User config file path (optional)
+- Packaged defaults.yaml (bundled)
+- User config file path (optional, YAML/JSON)
+- Project config file path (optional, YAML/JSON)
+- Environment variables (DOCSHORT__AI__API_KEY)
 - CLI overrides (dict)
+- Runtime overrides (dict)
 
 **Outputs:**
-- `Config` object (frozen dataclass / Pydantic model)
+- Frozen `Config` instance (Pydantic BaseModel with `frozen=True`)
 
 **Dependencies:** None
 
 **Public API:**
 ```python
-@dataclass(frozen=True)
-class Config:
+class ConfigManager:
+    def load(
+        self,
+        user_config_path: Optional[str | Path] = None,
+        project_config_path: Optional[str | Path] = None,
+        cli_overrides: Optional[dict] = None,
+        runtime_overrides: Optional[dict] = None,
+    ) -> Config
+
+    @property
+    def config(self) -> Config
+
+# Top-level convenience:
+validate_and_build(raw: dict, source: str = "<unknown>") -> Config
+validate_partial(raw: dict, source: str = "<unknown>") -> Optional[ConfigValidationError]
+load_config_file(path: str | Path) -> dict
+load_env_overrides() -> dict
+merge_dicts(base: dict, override: dict) -> dict
+
+# Model classes:
+class Config(BaseModel, frozen=True)
     project: ProjectConfig
     ai: AIConfig
     assets: AssetConfig
@@ -89,19 +123,84 @@ class Config:
     logging: LoggingConfig
     cache: CacheConfig
 
-def load_config(config_path: Optional[Path], cli_overrides: dict) -> Config
+class ProjectConfig(BaseModel)
+    duration: int = Field(ge=15, le=3600)
+    default_tone: str  # educational, cinematic, archival, fast-paced, minimalist
+    output_dir: str
+
+class AIConfig(BaseModel)
+    model: str
+    api_endpoint: str
+    api_key: Optional[str]
+    max_retries: int = Field(ge=0, le=10)
+    timeout_seconds: int = Field(ge=5, le=300)
+
+class AssetConfig(BaseModel)
+    stock_sources: list[str]
+    max_resolution: _Resolution  # width/height, must be even
+    fallback_to_sd: bool
+
+class RenderConfig(BaseModel)
+    fps: int  # 24, 25, 30, 48, 50, or 60
+    resolution: _Resolution
+    video_codec: str  # h264, h265, hevc, av1
+    audio_codec: str  # aac, mp3, opus, flac
+    quality: str  # draft, low, medium, high, production
+
+class LoggingConfig(BaseModel)
+    level: str  # DEBUG, INFO, WARNING, ERROR, FATAL
+    file: str
+    json_lines: bool
+
+class CacheConfig(BaseModel)
+    max_disk_size_mb: int = Field(ge=50, le=100_000)
+    in_memory_max_items: int = Field(ge=1, le=10_000)
+    ttl_seconds: int = Field(ge=0, le=2_592_000)
 ```
 
-**Internal API:**
+**Exception Hierarchy:**
+```
+ConfigError
+├── ConfigFileNotFoundError  # Config file path does not exist
+├── ConfigParseError         # YAML/JSON parse failure
+├── ConfigValidationError    # Field validation failure
+├── ConfigMergeError         # Layer merge failure
+└── ConfigTypeError          # Type mismatch
+```
+
+**Configuration Precedence (low → high):**
+1. Defaults (packaged defaults.yaml)
+2. User config file (--config)
+3. Project config file (docshort.yaml in project dir)
+4. Environment variables (DOCSHORT__*)
+5. CLI overrides
+6. Runtime overrides
+
+**Loading:**
 ```python
-def _merge_dicts(base: dict, override: dict) -> dict
-def _validate_config(raw: dict) -> Config
+from docshort.config import ConfigManager
+
+manager = ConfigManager()
+config = manager.load(
+    user_config_path="~/.docshort/config.yaml",
+    cli_overrides={"project": {"duration": 60}},
+)
+print(config.project.duration)   # 60
+print(config.render.fps)         # 24 (from defaults)
+```
+
+**Environment Variable Mapping:**
+```
+DOCSHORT__AI__API_KEY=sk-xxx       → config.ai.api_key = "sk-xxx"
+DOCSHORT__RENDER__FPS=30           → config.render.fps = 30
+DOCSHORT__ASSETS__FALLBACK_TO_SD=false → config.assets.fallback_to_sd = False
 ```
 
 **Future Extensions:**
 - Remote config loading (HTTP URL)
-- Environment variable overrides
 - Profile-based config sets
+- Secret resolution (keychain/vault)
+- Config reload without restart
 
 ---
 
@@ -720,23 +819,29 @@ fn composite_glyph(frame: &mut [u8], glyph: &GlyphBitmap, position: (f64, f64), 
 
 **Dependencies:** FFmpeg Engine (for decode/encode)
 
-**C API (exported from .so/.dll):**
+**C API (Statically Linked, Secure memory bounds):**
 ```c
+// All C FFI functions are reentrant and thread-safe under Rayon.
+// Memory Ownership Contract: Rust allocates, C++ writes, Rust frees.
+// Lifetimes: Pointers passed into functions are only valid for the duration of the call.
+// Error Codes: Functions return an integer (0 = success, negative values = error codes).
+
 // Initialize audio engine
-AudioEngine* audio_engine_create(int sample_rate, int channels);
+int audio_engine_create(int sample_rate, int channels, AudioEngine** out_engine);
 
-// Decode an audio file to float PCM
-float* audio_engine_decode(AudioEngine* engine, const char* path, int* out_num_samples, int* out_channels, int* out_sample_rate);
-void audio_engine_free_buffer(float* buffer);
+// Decode an audio file: Rust allocates float* buffer of size max_capacity.
+// C++ writes to out_buffer, returning actual count in out_num_samples.
+int audio_engine_decode(AudioEngine* engine, const char* path, float* out_buffer, int max_capacity, int* out_num_samples, int* out_channels, int* out_sample_rate);
 
-// Mix multiple buffers with per-buffer gain
-float* audio_engine_mix(AudioEngine* engine, const float** buffers, const float* gains, int count, int num_samples, int channels);
+// Mix multiple buffers: Rust allocates float* out_mixed of size max_capacity.
+// C++ mixes the input buffers based on gains, writing up to max_capacity and returning count in out_written_samples.
+int audio_engine_mix(AudioEngine* engine, const float** buffers, const int* buffer_lengths, const float* gains, int count, float* out_mixed, int max_capacity, int* out_written_samples);
 
-// Apply ducking: reduce gain of target buffer when sidechain buffer is above threshold
-void audio_engine_duck(float* target, int target_samples, const float* sidechain, int sidechain_samples, float reduction_db, float attack_ms, float release_ms, float threshold_db, int sample_rate);
+// Apply ducking in-place: target buffer has target_capacity, sidechain buffer has sidechain_capacity.
+int audio_engine_duck(float* target, int target_capacity, int target_samples, const float* sidechain, int sidechain_capacity, int sidechain_samples, float reduction_db, float attack_ms, float release_ms, float threshold_db, int sample_rate);
 
-// Apply fade in/out in-place
-void audio_engine_fade(float* buffer, int num_samples, int fade_samples, bool fade_in);
+// Apply fade in/out in-place.
+int audio_engine_fade(float* buffer, int buffer_capacity, int num_samples, int fade_samples, bool fade_in);
 
 // Destroy engine
 void audio_engine_destroy(AudioEngine* engine);
@@ -784,22 +889,27 @@ class FadeProcessor {
 
 **Outputs:** Multiplexed media file (MP4)
 
-**C API (exported from .so/.dll):**
+**C API (Statically Linked, Bounded packets):**
 ```c
+// All C FFI functions are reentrant and thread-safe under Rayon.
+// Memory Ownership Contract: Rust allocates, C++ writes, Rust frees.
+// Lifetimes: Pointers passed into functions are only valid for the duration of the call.
+// Error Codes: Functions return an integer (0 = success, negative values = error codes).
+
 // Video encoder
-VideoEncoder* video_encoder_create(int width, int height, int fps, const VideoConfig* config);
+int video_encoder_create(int width, int height, int fps, const VideoConfig* config, VideoEncoder** out_enc);
 int video_encoder_send_frame(VideoEncoder* enc, const uint8_t* rgba_data, int64_t pts);
-int video_encoder_receive_packet(VideoEncoder* enc, uint8_t* out_data, int* out_size, int64_t* out_pts);
+int video_encoder_receive_packet(VideoEncoder* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
 void video_encoder_destroy(VideoEncoder* enc);
 
 // Audio encoder
-AudioEncoder* audio_encoder_create(int sample_rate, int channels, const AudioConfig* config);
+int audio_encoder_create(int sample_rate, int channels, const AudioConfig* config, AudioEncoder** out_enc);
 int audio_encoder_send_samples(AudioEncoder* enc, const float* pcm_data, int num_samples);
-int audio_encoder_receive_packet(AudioEncoder* enc, uint8_t* out_data, int* out_size, int64_t* out_pts);
+int audio_encoder_receive_packet(AudioEncoder* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
 void audio_encoder_destroy(AudioEncoder* enc);
 
 // Muxer
-Muxer* muxer_create(const char* output_path, const VideoConfig* video_cfg, const AudioConfig* audio_cfg);
+int muxer_create(const char* output_path, const VideoConfig* video_cfg, const AudioConfig* audio_cfg, Muxer** out_mux);
 int muxer_write_video_packet(Muxer* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
 int muxer_write_audio_packet(Muxer* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
 void muxer_close(Muxer* mux);

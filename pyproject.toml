@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Generate documentary-style short videos from a single topic using AI"
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 authors = [
     { name = "Shivam Jawanjal", email = "shivam@example.com" },
 ]

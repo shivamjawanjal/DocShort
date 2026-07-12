@@ -13,7 +13,9 @@ assets:
   stock_sources:
     - pexels
     - unsplash
-  max_resolution: [1920, 1080]
+  max_resolution:
+    width: 1920
+    height: 1080
   fallback_to_sd: true
 
 render:

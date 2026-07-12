@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.1.0
-**Sprint:** 2
-**Milestone:** Repository Bootstrap
+**Version:** 0.2.0
+**Sprint:** 3
+**Milestone:** Foundation Modules
 
 ## Completed
 
@@ -11,19 +11,18 @@
 - AITL — Specification, JSON Schema, examples, validation rules
 - Architecture — System architecture, module map, language boundaries, data flow, lifecycle, dependency graph
 - Module Specifications — All 23 modules specified with public API, dependencies, internal API
+- Repository Bootstrap — Config files, CI, workspaces, docs, project management
+- **Configuration System** — Production-ready config module (models, loader, validator, env, manager, tests)
 
 ## Current Task
 
-TASK-006 — Repository Bootstrap
-
-Building the production-quality repository: config files, CI, language workspaces, documentation structure, project management docs.
+TASK-007 — CLI
 
 ## Next Tasks
 
 | Task | Module | Priority |
 |---|---|---|
-| TASK-007 | CLI | High |
-| TASK-008 | Configuration | High |
+| TASK-008 | Configuration | Complete |
 | TASK-009 | Project Manager | High |
 | TASK-010 | Workflow Engine | High |
 | TASK-011 | AITL Validator | High |

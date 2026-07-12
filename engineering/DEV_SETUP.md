@@ -48,7 +48,11 @@ cmake --build build
 ### 5. Verify
 
 ```bash
-docushort validate --input examples/aitl/sample_minimal.aitl.json
+# Verify configuration system loads and validates
+python -c "from docshort.config import ConfigManager; m = ConfigManager(); cfg = m.load(); print(f'Config OK: {cfg.project.duration}s, {cfg.render.fps}fps')"
+
+# Validate AITL samples (once CLI is implemented)
+# docushort validate --input examples/aitl/sample_minimal.aitl.json
 ```
 
 ## IDE Setup
