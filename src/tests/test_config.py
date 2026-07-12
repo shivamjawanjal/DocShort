@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from pydantic import ValidationError as PydanticValidationError
 
 from docshort.config import (
     AIConfig,
@@ -173,7 +174,7 @@ class TestRootConfig:
 
     def test_frozen(self) -> None:
         cfg = Config()
-        with pytest.raises(Exception):
+        with pytest.raises(PydanticValidationError):
             cfg.project = ProjectConfig()  # type: ignore[misc]
 
     def test_build_from_dict(self) -> None:
@@ -409,6 +410,15 @@ class TestEnvironmentOverrides:
             assert overrides["assets"]["stock_sources"] == ["pexels", "unsplash"]
         finally:
             self._unset_env("DOCSHORT__ASSETS__STOCK_SOURCES")
+
+    def test_env_ai_max_retries_coercion(self) -> None:
+        self._set_env("DOCSHORT__AI__MAX_RETRIES", "5")
+        try:
+            overrides = load_env_overrides()
+            assert overrides["ai"]["max_retries"] == 5
+            assert isinstance(overrides["ai"]["max_retries"], int)
+        finally:
+            self._unset_env("DOCSHORT__AI__MAX_RETRIES")
 
     def test_ignores_non_prefixed(self) -> None:
         self._set_env("MY_VAR", "value")

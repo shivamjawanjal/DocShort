@@ -11,6 +11,7 @@ Layered merge order (lowest to highest precedence):
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any, Optional
 
@@ -20,6 +21,8 @@ from docshort.config.exceptions import ConfigError, ConfigValidationError
 from docshort.config.loader import load_config_file_optional, merge_dicts
 from docshort.config.models import Config
 from docshort.config.schema import validate_and_build
+
+logger = logging.getLogger("docshort.config.manager")
 
 
 class ConfigManager:
@@ -71,11 +74,12 @@ class ConfigManager:
         if user_cfg:
             layers.append(("user", user_cfg))
 
-        project_cfg = load_config_file_optional(project_config_path)
+        project_cfg = load_config_file_optional(project_config_path, require_safe=True)
         if project_cfg:
             layers.append(("project", project_cfg))
 
-        layers.append(("environment", load_env_overrides()))
+        env_overrides = load_env_overrides()
+        layers.append(("environment", env_overrides))
 
         if cli_overrides:
             layers.append(("cli", cli_overrides))
@@ -87,13 +91,17 @@ class ConfigManager:
         for layer_name, layer_data in layers:
             try:
                 merged = merge_dicts(merged, layer_data)
+                logger.debug("Merged layer '%s': %s", layer_name, _sanitize_for_logs(layer_data))
             except Exception as exc:
                 from docshort.config.exceptions import ConfigMergeError
                 raise ConfigMergeError(str(exc), source_layer=layer_name) from exc
 
+        logger.info("Configuration loaded from %d layer(s)", len(layers))
+
         try:
             self._config = validate_and_build(merged, source="merged")
-        except ConfigValidationError:
+        except ConfigValidationError as exc:
+            logger.error("Configuration validation failed: %s", exc)
             raise
         except Exception as exc:
             raise ConfigValidationError("(root)", f"Unexpected validation error: {exc}") from exc
@@ -110,3 +118,17 @@ class ConfigManager:
             RuntimeError: If ``load()`` was never called.
         """
         raise NotImplementedError("Reload requires storing previous load args")
+
+
+def _sanitize_for_logs(data: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of *data* with sensitive fields masked."""
+    sensitive_keys = {"api_key", "api_key_secret", "password", "token"}
+    result: dict[str, Any] = {}
+    for key, value in data.items():
+        if key in sensitive_keys:
+            result[key] = "***"
+        elif isinstance(value, dict):
+            result[key] = _sanitize_for_logs(value)
+        else:
+            result[key] = value
+    return result

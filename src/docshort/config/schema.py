@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from docshort.config.exceptions import ConfigValidationError
+from docshort.config.exceptions import ConfigTypeError, ConfigValidationError
 from docshort.config.models import Config
 
 
@@ -80,13 +80,13 @@ def coerce_value(field_path: str, value: Any, expected_type: str) -> Any:
         The coerced value.
 
     Raises:
-        ConfigValidationError: If coercion is not possible.
+        ConfigTypeError: If coercion is not possible.
     """
     if expected_type == "int":
         try:
             return int(value)
         except (ValueError, TypeError) as exc:
-            raise ConfigValidationError(field_path, f"Cannot coerce to int: {value}") from exc
+            raise ConfigTypeError(field_path, f"Cannot coerce to int: {value}") from exc
 
     if expected_type == "bool":
         if isinstance(value, bool):
@@ -99,7 +99,7 @@ def coerce_value(field_path: str, value: Any, expected_type: str) -> Any:
         try:
             return bool(int(value))
         except (ValueError, TypeError) as exc:
-            raise ConfigValidationError(field_path, f"Cannot coerce to bool: {value}") from exc
+            raise ConfigTypeError(field_path, f"Cannot coerce to bool: {value}") from exc
 
     if expected_type == "list" and isinstance(value, str):
         import json
