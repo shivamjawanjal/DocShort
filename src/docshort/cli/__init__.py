@@ -1,0 +1,1 @@
+"""DocShort CLI application."""
