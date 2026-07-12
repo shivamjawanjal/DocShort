@@ -1,6 +1,6 @@
 # DocShort AI — Project Manifest
 
-**Version:** 0.1.0
+**Version:** 0.2.0
 
 **Mission:** Generate documentary-style short videos (30s–2min) from a single topic using AI.
 
@@ -18,16 +18,34 @@
 
 ## Current Milestone
 
-Repository Bootstrap — Sprint 2
+Sprint 1 — Core Infrastructure
 
 ## Current Task
 
-TASK-006: Repository Bootstrap
+TASK-009A: Engineering Task Management System
 
-## Next Tasks
+## Sprint 1 Tasks
 
-- TASK-007: CLI
-- TASK-008: Configuration
-- TASK-009: Project Manager
-- TASK-010: Workflow Engine
-- TASK-011: AITL Validator
+| Task | Priority | Status |
+|---|---|---|
+| TASK-007: Configuration System | Critical | DONE |
+| TASK-008: Logging Framework | High | PLANNED |
+| TASK-009: CLI Framework | High | PLANNED |
+| TASK-010: Project Manager | High | PLANNED |
+| TASK-011: AITL SDK | High | PLANNED |
+| TASK-012: Asset Manager | Medium | PLANNED |
+| TASK-013: Plugin System | Medium | PLANNED |
+
+## Repository Structure
+
+```
+tasks/                 ← Engineering task specifications
+  README.md
+  TEMPLATE.md
+  Sprint-1/
+  Sprint-2/
+  Backlog/
+  Archive/
+```
+
+See [tasks/README.md](tasks/README.md) for the task lifecycle and workflow.

@@ -85,6 +85,7 @@ All cross-language communication uses AITL JSON over the filesystem or stable C 
 | [AITL_SPEC.md](AITL_SPEC.md) | AI Timeline Language specification |
 | [AITL_SCHEMA.md](AITL_SCHEMA.md) | JSON Schema for AITL documents |
 | [CONVENTIONS.md](engineering/CONVENTIONS.md) | Coding conventions and standards |
+| [Tasks README](tasks/README.md) | Engineering task management system |
 
 ---
 
@@ -106,6 +107,7 @@ DocShort/
 ├── tests/                 ← Integration and golden-file tests
 ├── assets/                ← Sample media assets
 │
+├── tasks/                 ← Engineering task specifications (Sprint, Backlog, Archive)
 ├── engineering/           ← Conventions, workflow, standards
 ├── scripts/               ← Build and utility scripts
 └── .github/               ← CI/CD, issue/PR templates

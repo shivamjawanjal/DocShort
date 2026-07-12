@@ -11,6 +11,17 @@ This file supplements the project-wide [CONTRIBUTING.md](../CONTRIBUTING.md) wit
 | `docs/<description>` | `docs/asset-manager-readme` |
 | `chore/<description>` | `chore/upgrade-ffmpeg-libs` |
 
+## Task Specification
+
+All implementation work must be driven by a task specification document in `tasks/`. See [tasks/README.md](../tasks/README.md) for the full task lifecycle, status definitions, and workflow.
+
+Before starting any implementation:
+1. Verify the task has status **READY**.
+2. Read the full task specification.
+3. Read all referenced repository files.
+4. Update the task status to **IN PROGRESS**.
+5. After implementation, move through REVIEW → DONE → ARCHIVED.
+
 ## Commit Scope Reference
 
 | Scope | Module |

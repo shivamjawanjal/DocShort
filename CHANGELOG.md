@@ -9,19 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.0] — 2026-07-12
 
-### Fixed
-
-- **FFI Buffer Overflow (P0):** Added explicit capacity bounds to all video and audio FFI buffer-write interfaces in specifications.
-- **Track Model & Overlaps (P0):** Enforced four strict track kinds (`video`, `caption`, `audio`, `effects`) and updated JSON Schema validator to restrict segment schemas allowed on each.
-- **Audio/Video Mux Interleaving (P1):** Redesigned frame rendering loop to process and mux video packets and audio frame samples sequentially (interleaved) to prevent OOM errors.
-- **FFI Contract & Threading (P1):** Specified compile-time static linking (.a/.lib) of C++ components into the Rust binary, along with reentrancy, lifetimes, thread safety (under Rayon), and explicit integer error codes.
-- **Checkpoint/Resume (P2):** Documented cascading invalidation rules (mtime and config checks) and parallel stage execution deep merge protocol.
-- **Asset Portability (P1):** Replaced hardcoded `file://` assumptions with extensible URI resolution schema (`local://`, `remote://`, `package://`, `provider://`).
-
----
-
-## [0.2.0] — 2026-07-12
-
 ### Added
 
 - **Configuration System** — Production-ready config module with 7 source files:
@@ -35,11 +22,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Configuration Tests** — 55 test cases covering models, loading, merging, validation, environment overrides, precedence, edge cases, error messages
 - **Configuration Models** — All validation rules match spec: fps ∈ {24,25,30,48,50,60}, resolution even, tone ∈ allowed set, quality ∈ allowed set, codec ∈ allowed set, duration 15–3600s, etc.
 
+### Fixed
+
+- **FFI Buffer Overflow (P0):** Added explicit capacity bounds to all video and audio FFI buffer-write interfaces in specifications.
+- **Track Model & Overlaps (P0):** Enforced four strict track kinds (`video`, `caption`, `audio`, `effects`) and updated JSON Schema validator to restrict segment schemas allowed on each.
+- **Audio/Video Mux Interleaving (P1):** Redesigned frame rendering loop to process and mux video packets and audio frame samples sequentially (interleaved) to prevent OOM errors.
+- **FFI Contract & Threading (P1):** Specified compile-time static linking (.a/.lib) of C++ components into the Rust binary, along with reentrancy, lifetimes, thread safety (under Rayon), and explicit integer error codes.
+- **Checkpoint/Resume (P2):** Documented cascading invalidation rules (mtime and config checks) and parallel stage execution deep merge protocol.
+- **Asset Portability (P1):** Replaced hardcoded `file://` assumptions with extensible URI resolution schema (`local://`, `remote://`, `package://`, `provider://`).
+
 ### Changed
 
 - `README.md` — Updated project status table (Configuration System: Complete)
 - `MODULES.md` — Rewritten Configuration module spec with complete public API, exception hierarchy, loading examples
 - `engineering/DEV_SETUP.md` — Added config verification step to setup workflow
+- **Engineering Task Management System** — New `tasks/` directory with:
+
+  - `TEMPLATE.md` — 30-section engineering specification template
+  - `README.md` — Task lifecycle, status definitions, sprint organization, review workflow
+  - `Sprint-1/` — Placeholder specs for TASK-007 through TASK-013
+  - `Sprint-2/`, `Backlog/`, `Archive/` — Sprint and archive directories
+- `PROJECT_MANIFEST.md` — Updated to reflect Sprint 1 task table and tasks structure
+- `engineering/CONTRIBUTING.md` — Added task specification workflow section
+- `README.md` — Added tasks/ to repository structure diagram and references
 
 ---
 
