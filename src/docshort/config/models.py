@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Optional
-
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -42,7 +40,7 @@ class AIConfig(BaseModel):
 
     model: str = Field(default="grok-1", description="AI model identifier")
     api_endpoint: str = Field(default="https://api.x.ai/v1", description="API endpoint URL")
-    api_key: Optional[str] = Field(default=None, description="API key (loaded from env by default)")
+    api_key: str | None = Field(default=None, description="API key (loaded from env by default)")
     max_retries: int = Field(ge=0, le=10, default=3, description="Maximum API retry attempts")
     timeout_seconds: int = Field(ge=5, le=300, default=60, description="Request timeout in seconds")
 
@@ -51,7 +49,7 @@ class _StockSourceConfig(BaseModel):
     """Configuration for a single stock media source."""
 
     enabled: bool = True
-    api_key: Optional[str] = None
+    api_key: str | None = None
     max_results: int = Field(default=5, ge=1, le=50)
 
 
@@ -73,8 +71,12 @@ class AssetConfig(BaseModel):
         description="Ordered list of stock sources to query",
     )
     stock_source_config: _StockSources = Field(default_factory=_StockSources)
-    max_resolution: _Resolution = Field(default_factory=lambda: _Resolution(width=1920, height=1080))
-    fallback_to_sd: bool = Field(default=True, description="Fall back to SD generation when stock returns nothing")
+    max_resolution: _Resolution = Field(
+        default_factory=lambda: _Resolution(width=1920, height=1080)
+    )
+    fallback_to_sd: bool = Field(
+        default=True, description="Fall back to SD generation when stock returns nothing"
+    )
 
 
 class RenderConfig(BaseModel):
@@ -138,8 +140,12 @@ class LoggingConfig(BaseModel):
 class CacheConfig(BaseModel):
     """Settings for caching."""
 
-    max_disk_size_mb: int = Field(ge=50, le=100_000, default=1024, description="Max disk cache size in MB")
-    in_memory_max_items: int = Field(ge=1, le=10_000, default=100, description="Max in-memory cache items")
+    max_disk_size_mb: int = Field(
+        ge=50, le=100_000, default=1024, description="Max disk cache size in MB"
+    )
+    in_memory_max_items: int = Field(
+        ge=1, le=10_000, default=100, description="Max in-memory cache items"
+    )
     ttl_seconds: int = Field(ge=0, le=2_592_000, default=86_400, description="Cache TTL in seconds")
 
 

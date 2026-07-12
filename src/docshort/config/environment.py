@@ -5,23 +5,23 @@ using a ``DOCSHORT_`` prefix and double-underscore path separators.
 
 Example:
     ``DOC_SHORT__AI__API_KEY=sk-xxx`` maps to ``config.ai.api_key``.
+
 """
 
 from __future__ import annotations
 
 import os
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel
 
-from docshort.config.exceptions import ConfigValidationError
+from docshort.config.exceptions import ConfigError
 from docshort.config.schema import coerce_value
-
 
 _PREFIX = "DOCSHORT__"
 
 
-def _find_field_type(field_path: str) -> Optional[str]:
+def _find_field_type(field_path: str) -> str | None:
     """Determine the expected Python type name for a config field path.
 
     Uses the Pydantic model's field type annotations.
@@ -32,6 +32,7 @@ def _find_field_type(field_path: str) -> Optional[str]:
 
     Returns:
         The type name as a string, or ``None`` if unknown.
+
     """
     from docshort.config.models import Config
 
@@ -65,7 +66,7 @@ def _find_field_type(field_path: str) -> Optional[str]:
     return "str"
 
 
-def _resolve_primitive(tp: Any) -> Optional[str]:
+def _resolve_primitive(tp: Any) -> str | None:
     """Return a type name for a primitive Python type, or None."""
     name = getattr(tp, "__name__", str(tp))
     if name == "int":
@@ -79,7 +80,7 @@ def _resolve_primitive(tp: Any) -> Optional[str]:
     return None
 
 
-def _expand_env_path(raw_key: str) -> Optional[str]:
+def _expand_env_path(raw_key: str) -> str | None:
     """Convert a DOCSHORT__X__Y key to a config path ``x.y``.
 
     Args:
@@ -87,10 +88,11 @@ def _expand_env_path(raw_key: str) -> Optional[str]:
 
     Returns:
         Dot-separated config path, or ``None`` if the prefix does not match.
+
     """
     if not raw_key.startswith(_PREFIX):
         return None
-    stripped = raw_key[len(_PREFIX):]
+    stripped = raw_key[len(_PREFIX) :]
     parts = stripped.split("__")
     path = ".".join(part.lower() for part in parts)
     return path
@@ -103,6 +105,7 @@ def load_env_overrides() -> dict[str, Any]:
         A nested dictionary ready for merging into the configuration.
         ``DOCSHORT__AI__API_KEY=sk-xxx`` becomes
         ``{"ai": {"api_key": "sk-xxx"}}``.
+
     """
     overrides: dict[str, Any] = {}
     for raw_key, raw_value in os.environ.items():
@@ -114,7 +117,7 @@ def load_env_overrides() -> dict[str, Any]:
         if expected_type is not None and expected_type != "str":
             try:
                 coerced_value = coerce_value(dot_path, raw_value, expected_type)
-            except ConfigValidationError:
+            except ConfigError:
                 coerced_value = raw_value
         else:
             coerced_value = raw_value

@@ -235,38 +235,61 @@ AITL asset_ref ──► AssetCache::resolve(ref)
 
 ## 4. Frame Rendering Loop
 
-The renderer processes one frame at a time in a tight loop:
+To avoid massive memory buffering in the FFmpeg muxer, the renderer does NOT dump scene-level audio at the end of a scene. Instead, it employs an interleaved packet flow: processing, encoding, and muxing video frames and corresponding audio samples in tight sequence on a frame-by-frame basis:
 
-```
+```rust
 for scene in project.timeline.scenes:
-    scene_start = scene.time_range.start_time
-    scene_duration = scene.time_range.duration
-    for frame_idx in 0..scene_duration.frames:
-        // Phase 1: Process each video track
-        for track in scene.tracks where track.track_type == "video":
-            segments = track.segments_at_frame(frame_idx)
-            for segment in segments:
-                pixels = asset_cache.get(segment.clip.asset_ref)
-                transform = motion_engine.compute(segment.clip.camera_motion, frame_idx, segment.duration)
-                pixels = motion_engine.apply(pixels, transform, render_resolution)
-                pixels = effects_engine.apply(pixels, segment.clip.effects, render_resolution)
-                track_buffers.push(TrackLayer { pixels, z_order: track.z_order, blend: track.blend_mode })
+    let scene_duration_frames = scene.duration.to_frames(render_config.video.frame_rate);
+    let samples_per_frame = render_config.audio.sample_rate / render_config.video.frame_rate;
+    
+    for frame_idx in 0..scene_duration_frames {
+        // --- PHASE 1: VIDEO PIPELINE ---
+        let mut track_buffers = Vec::new();
+        
+        // 1.1 Process each video track segment active at this frame
+        for track in scene.tracks where track.kind == "video" {
+            if let Some(segment) = track.segment_at_frame(frame_idx) {
+                let pixels = asset_cache.get(segment.asset_id);
+                let transform = motion_engine.compute(segment.camera_motion, frame_idx, segment.timeline_range.duration);
+                let warped_pixels = motion_engine.apply(pixels, transform, render_resolution);
+                let filtered_pixels = effects_engine.apply(warped_pixels, segment.effects, render_resolution);
+                track_buffers.push(TrackLayer { filtered_pixels, z_order: track.z_order });
+            }
+        }
 
-        // Phase 2: Composite all video tracks
-        final_frame = camera_engine.composite(track_buffers, render_resolution)
+        // 1.2 Composite all video tracks into a single background frame
+        let mut final_frame = camera_engine.composite(track_buffers, render_resolution);
 
-        // Phase 3: Render captions
-        for track in scene.tracks where track.track_type == "caption":
-            segments = track.segments_at_frame(frame_idx)
-            for segment in segments:
-                subtitle_engine.render(&mut final_frame, segment.caption, frame_idx)
+        // 1.3 Rasterize and overlay subtitles on the composited frame
+        for track in scene.tracks where track.kind == "caption" {
+            if let Some(segment) = track.segment_at_frame(frame_idx) {
+                subtitle_engine.render(&mut final_frame, segment, frame_idx);
+            }
+        }
 
-        // Phase 4: Encode frame
-        exporter.write_frame(final_frame, frame_idx)
+        // 1.4 Encode video frame and immediately write packet to muxer
+        let video_packet = exporter.video_encoder.encode(final_frame);
+        if let Some(pkt) = video_packet {
+            exporter.muxer.write_packet(pkt);
+        }
 
-    // Phase 5: After all frames in scene, finalize audio segment
-    scene_audio = audio_engine.mix_and_duck(scene.audio_tracks)
-    exporter.write_audio(scene_audio)
+        // --- PHASE 2: AUDIO PIPELINE (INTERLEAVED) ---
+        // 2.1 Calculate sample range for this frame
+        let start_sample = frame_idx * samples_per_frame;
+        
+        // 2.2 Mix and duck only the audio tracks active during this specific frame's sample span
+        let mixed_audio_buffer = audio_engine.mix_and_duck_span(
+            scene.tracks, 
+            start_sample, 
+            samples_per_frame
+        );
+        
+        // 2.3 Encode audio samples and immediately write packet to muxer
+        let audio_packets = exporter.audio_encoder.encode(mixed_audio_buffer);
+        for pkt in audio_packets {
+            exporter.muxer.write_packet(pkt);
+        }
+    }
 ```
 
 ---

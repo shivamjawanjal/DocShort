@@ -619,3 +619,23 @@ class TestEdgeCases:
                 assert overrides["assets"]["fallback_to_sd"] is False, f"Failed for {val}"
             finally:
                 os.environ.pop("DOCSHORT__ASSETS__FALLBACK_TO_SD", None)
+
+
+class TestReload:
+    def test_reload_without_load_raises_runtime_error(self) -> None:
+        mgr = ConfigManager()
+        with pytest.raises(RuntimeError) as exc_info:
+            mgr.reload()
+        assert "Configuration not loaded" in str(exc_info.value)
+
+    def test_reload_preserves_load_parameters(self) -> None:
+        mgr = ConfigManager()
+        cli_overrides = {"project": {"duration": 45}}
+        cfg = mgr.load(cli_overrides=cli_overrides)
+        assert cfg.project.duration == 45
+
+        # Perform reload
+        reloaded_cfg = mgr.reload()
+        assert reloaded_cfg.project.duration == 45
+        assert reloaded_cfg is not cfg  # Reload creates a new instance
+

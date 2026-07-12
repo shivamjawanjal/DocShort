@@ -279,55 +279,56 @@ Renderer::render_scene(scene)
         └── video_encoder_receive_packet(enc, buf, size, pts) ══► C++ FFmpeg Engine
 ```
 
-Audio mixing path (per scene):
+Interleaved Audio/Video rendering path (per frame):
 
 ```
-Renderer::mix_audio(scene)
+Renderer::render_frame(scene, frame_idx)
   │
-  ├── for each audio track:
-  │   └── audio_engine_decode(engine, path, &samples, &ch, &sr) ══► C++ Audio Engine
+  ├── [Video compositing and caption overlay as above...]
+  ├── video_encoder_send_frame(enc, rgba, pts)                        ══► C++ FFmpeg Engine
+  ├── video_encoder_receive_packet(enc, out_packet, max_sz, &sz, pts) ══► C++ FFmpeg Engine
   │
-  ├── audio_engine_duck(music, narration, -6.0, 50, 200, -30, 44100) ══► C++ Audio Engine
-  ├── audio_engine_fade(narration, 100, true)                     ══► C++ Audio Engine
-  ├── audio_engine_mix(engine, buffers, gains, count, samples, ch) ══► C++ Audio Engine
+  ├── audio_engine_mix_and_duck_span(tracks, start_sample, samples)   ══► C++ Audio Engine
+  │   ├── audio_engine_duck(target, target_cap, ..., sidechain, ...)  ══► C++ Audio Engine
+  │   ├── audio_engine_fade(buffer, buffer_cap, ...)                  ══► C++ Audio Engine
+  │   └── audio_engine_mix(engine, buffers, gains, ..., out_mixed)    ══► C++ Audio Engine
   │
-  └── audio_encoder_send_samples(enc, pcm, samples)               ══► C++ FFmpeg Engine
-      └── audio_encoder_receive_packet(enc, buf, size, pts)       ══► C++ FFmpeg Engine
+  └── audio_encoder_send_samples(enc, out_mixed, samples)             ══► C++ FFmpeg Engine
+      └── audio_encoder_receive_packet(enc, out_packet, max_sz, pts)  ══► C++ FFmpeg Engine
 ```
 
 ---
 
 ## 7. Cross-Language FFI Surface
 
-### Rust → C++ (C ABI)
+### Rust → C++ (C ABI - Statically Linked & Capacity-Bounded)
 
-These functions are the complete FFI surface between Rust and C++.
+These functions are the complete FFI surface between Rust and C++. All dynamic buffer writes specify capacities to ensure memory safety.
 
 ```
 // Audio Engine (audio_engine.h)
-void*     audio_engine_create(int sample_rate, int channels);
-float*    audio_engine_decode(void* engine, const char* path, int* out_samples, int* out_channels, int* out_sr);
-float*    audio_engine_mix(void* engine, const float** buffers, const float* gains, int count, int num_samples, int channels);
-void      audio_engine_duck(float* target, int target_s, const float* sidechain, int sidechain_s, float reduction_db, float attack_ms, float release_ms, float threshold_db, int sr);
-void      audio_engine_fade(float* buffer, int num_samples, int fade_samples, bool fade_in);
-void      audio_engine_free_buffer(float* buffer);
-void      audio_engine_destroy(void* engine);
+int   audio_engine_create(int sample_rate, int channels, void** out_engine);
+int   audio_engine_decode(void* engine, const char* path, float* out_buffer, int max_capacity, int* out_samples, int* out_channels, int* out_sr);
+int   audio_engine_mix(void* engine, const float** buffers, const int* buffer_lengths, const float* gains, int count, float* out_mixed, int max_capacity, int* out_written_samples);
+int   audio_engine_duck(float* target, int target_capacity, int target_samples, const float* sidechain, int sidechain_capacity, int sidechain_samples, float reduction_db, float attack_ms, float release_ms, float threshold_db, int sample_rate);
+int   audio_engine_fade(float* buffer, int buffer_capacity, int num_samples, int fade_samples, bool fade_in);
+void  audio_engine_destroy(void* engine);
 
 // FFmpeg Engine (ffmpeg_engine.h)
-void*     video_encoder_create(int width, int height, int fps, const VideoConfig* config);
-int       video_encoder_send_frame(void* enc, const uint8_t* rgba, int64_t pts);
-int       video_encoder_receive_packet(void* enc, uint8_t* out_data, int* out_size, int64_t* out_pts);
-void      video_encoder_destroy(void* enc);
+int   video_encoder_create(int width, int height, int fps, const VideoConfig* config, void** out_enc);
+int   video_encoder_send_frame(void* enc, const uint8_t* rgba, int64_t pts);
+int   video_encoder_receive_packet(void* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
+void  video_encoder_destroy(void* enc);
 
-void*     audio_encoder_create(int sample_rate, int channels, const AudioConfig* config);
-int       audio_encoder_send_samples(void* enc, const float* pcm, int num_samples);
-int       audio_encoder_receive_packet(void* enc, uint8_t* out_data, int* out_size, int64_t* out_pts);
-void      audio_encoder_destroy(void* enc);
+int   audio_encoder_create(int sample_rate, int channels, const AudioConfig* config, void** out_enc);
+int   audio_encoder_send_samples(void* enc, const float* pcm, int num_samples);
+int   audio_encoder_receive_packet(void* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
+void  audio_encoder_destroy(void* enc);
 
-void*     muxer_create(const char* path, const VideoConfig* vcfg, const AudioConfig* acfg);
-int       muxer_write_video_packet(void* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
-int       muxer_write_audio_packet(void* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
-void      muxer_close(void* mux);
+int   muxer_create(const char* path, const VideoConfig* vcfg, const AudioConfig* acfg, void** out_mux);
+int   muxer_write_video_packet(void* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
+int   muxer_write_audio_packet(void* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
+void  muxer_close(void* mux);
 ```
 
 ### Python → Rust (Subprocess CLI)

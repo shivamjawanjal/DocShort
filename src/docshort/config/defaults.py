@@ -25,6 +25,7 @@ def load_defaults() -> dict[str, Any]:
 
     Raises:
         ConfigParseError: If the bundled defaults.yaml cannot be read or parsed.
+
     """
     global _DEFAULTS_CACHE
     if _DEFAULTS_CACHE is not None:

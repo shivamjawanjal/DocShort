@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from docshort.config.exceptions import ConfigFileNotFoundError, ConfigParseError
 
@@ -29,6 +29,7 @@ def load_config_file(path: str | Path) -> dict[str, Any]:
     Raises:
         ConfigFileNotFoundError: If the file does not exist.
         ConfigParseError: If the file cannot be parsed.
+
     """
     path = Path(path).resolve()
     if not path.exists():
@@ -44,7 +45,9 @@ def load_config_file(path: str | Path) -> dict[str, Any]:
             return _load_yaml(raw_bytes, str(path))
         if suffix == ".json":
             return _load_json(raw_bytes, str(path))
-        raise ConfigParseError(str(path), f"Unsupported file extension '{suffix}' (expected .yaml, .yml, or .json)")
+        raise ConfigParseError(
+            str(path), f"Unsupported file extension '{suffix}' (expected .yaml, .yml, or .json)"
+        )
     except (ConfigFileNotFoundError, ConfigParseError):
         raise
     except Exception as exc:
@@ -53,6 +56,7 @@ def load_config_file(path: str | Path) -> dict[str, Any]:
 
 def _load_yaml(raw: bytes, path: str) -> dict[str, Any]:
     import yaml
+
     try:
         result: Any = yaml.safe_load(raw)
         if not isinstance(result, dict):
@@ -87,21 +91,20 @@ def merge_dicts(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 
     Returns:
         A new merged dictionary.
+
     """
     merged = base.copy()
     for key, value in override.items():
-        if (
-            key in merged
-            and isinstance(merged[key], dict)
-            and isinstance(value, dict)
-        ):
+        if key in merged and isinstance(merged[key], dict) and isinstance(value, dict):
             merged[key] = merge_dicts(merged[key], value)
         else:
             merged[key] = value
     return merged
 
 
-def load_config_file_optional(path: Optional[str | Path], require_safe: bool = False) -> dict[str, Any]:
+def load_config_file_optional(
+    path: str | Path | None, require_safe: bool = False
+) -> dict[str, Any]:
     """Load a config file if the path is provided, returning an empty dict otherwise.
 
     Args:
@@ -111,6 +114,7 @@ def load_config_file_optional(path: Optional[str | Path], require_safe: bool = F
 
     Returns:
         Parsed configuration or empty dict.
+
     """
     if path is None:
         return {}

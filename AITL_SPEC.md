@@ -169,7 +169,9 @@ A scene is a logical unit of the documentary. Each scene corresponds to one narr
 
 ## 7. Tracks
 
-A track is a stack of segments arranged along the timeline. Tracks within a scene are composited in Z-order (last track in the array renders on top).
+A track is a stack of segments arranged along the timeline. Tracks within a scene are composited in Z-order (last track in the array renders on top). 
+
+The system strongly validates track types and limits the allowed segment types in each track to prevent overlapping segment crashes.
 
 ```json
 {
@@ -188,36 +190,53 @@ A track is a stack of segments arranged along the timeline. Tracks within a scen
 | `aitl_schema` | **YES** | string | Always `"Track.1"`. |
 | `id` | **YES** | string | Unique identifier within the scene. |
 | `name` | no | string | Human-readable name. |
-| `kind` | **YES** | string | `"video"` or `"audio"` — determines compositing behavior. |
-| `segments` | **YES** | array | Array of segment objects (clip, caption, text, shape, gap). |
+| `kind` | **YES** | string | Track type. Must be one of: `"video"`, `"caption"`, `"audio"`, `"effects"`. |
+| `segments` | **YES** | array | Array of segment objects. Allowed segments are strictly constrained by the track `kind` (see Track Type Validation Rules). |
 | `effects` | no | array | Array of Effect objects applied to the entire track. |
 | `metadata` | no | object | Extensible metadata. |
+
+### 7.1 Track Type Validation Rules
+
+Each track `kind` permits only a specific subset of segment schemas. Any violation will fail AITL validation with a **Fatal** error.
+
+| Track Kind | Allowed Segments | Description |
+|---|---|---|
+| `"video"` | `VideoClip.1`, `ImageClip.1`, `Gap.1` | Visual tracks containing video clips or static images. |
+| `"caption"` | `Caption.1`, `Subtitle.1`, `Gap.1` | Subtitle/caption overlays. Separated to prevent overlap with visuals. |
+| `"audio"` | `NarrationClip.1`, `MusicClip.1`, `SFXClip.1`, `Gap.1` | Audio tracks containing narration, background music, or sound effects. |
+| `"effects"` | `EffectSegment.1`, `CameraSegment.1`, `MotionSegment.1`, `Gap.1` | Timeline-based modifiers for cameras, global effects, or transitions. |
 
 ---
 
 ## 8. Segments
 
-### 8.1 Clip
+All segments are placed on tracks. A segment cannot overlap with another segment on the *same* track.
 
-A clip references a media asset from the asset library and applies a timeline transform.
+### 8.1 VideoClip
+
+A video clip references a video media asset from the asset library and places it on a `"video"` track.
 
 ```json
 {
-  "aitl_schema": "Clip.1",
-  "id": "clip-001",
-  "name": "AI_History_Image",
-  "asset_id": "img-intro-001",
+  "aitl_schema": "VideoClip.1",
+  "id": "vid-clip-001",
+  "name": "Background Footage",
+  "asset_id": "video-city-street",
   "source_range": {
     "aitl_schema": "TimeRange.1",
     "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-    "duration": { "aitl_schema": "RationalTime.1", "value": 1800, "rate": 24 }
+    "duration": { "aitl_schema": "RationalTime.1", "value": 240, "rate": 24 }
   },
   "timeline_range": {
     "aitl_schema": "TimeRange.1",
     "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-    "duration": { "aitl_schema": "RationalTime.1", "value": 1800, "rate": 24 }
+    "duration": { "aitl_schema": "RationalTime.1", "value": 240, "rate": 24 }
   },
-  "transform": { ... },
+  "transform": {
+    "aitl_schema": "Transform.1",
+    "position": { "x": 960, "y": 540 }
+  },
+  "speed": 1.0,
   "effects": [],
   "metadata": {}
 }
@@ -225,26 +244,67 @@ A clip references a media asset from the asset library and applies a timeline tr
 
 | Field | Required | Type | Description |
 |---|---|---|---|
-| `aitl_schema` | **YES** | string | Always `"Clip.1"`. |
-| `id` | **YES** | string | Unique within the track. |
-| `name` | no | string | Human-readable name. |
-| `asset_id` | **YES** | string | References an asset in the top-level `assets` object. |
-| `source_range` | **YES** | TimeRange | Region of the source asset to use. |
-| `timeline_range` | **YES** | TimeRange | Position and duration on the timeline. May differ from source_range for speed changes. |
-| `transform` | no | object | Transform object (position, scale, rotation, opacity, anchor). |
-| `effects` | no | array | Array of per-clip Effect objects. |
-| `metadata` | no | object | Extensible metadata. |
+| `aitl_schema` | **YES** | string | Always `"VideoClip.1"`. |
+| `id` | **YES** | string | Unique segment ID within the track. |
+| `asset_id` | **YES** | string | References a `VideoAsset.1` in the asset library. |
+| `source_range` | **YES** | TimeRange | Region of the source video file to decode. |
+| `timeline_range` | **YES** | TimeRange | Placement and duration on the scene timeline. |
+| `transform` | no | Transform | Spatial transform options. |
+| `speed` | no | number | Playback speed multiplier (default: 1.0). |
+| `effects` | no | array | Visual effects applied strictly to this clip. |
 
-### 8.2 Caption
+### 8.2 ImageClip
 
-A caption is a subtitle overlay with animated word-level highlighting.
+An image clip references a static image asset from the asset library and places it on a `"video"` track.
+
+```json
+{
+  "aitl_schema": "ImageClip.1",
+  "id": "img-clip-001",
+  "name": "Historical Photo",
+  "asset_id": "img-eniac",
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 240, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 240, "rate": 24 }
+  },
+  "transform": {
+    "aitl_schema": "Transform.1",
+    "position": { "x": 960, "y": 540 }
+  },
+  "camera_motion": {
+    "aitl_schema": "CameraMotion.1",
+    "motion_type": "ken-burns-slow-in"
+  },
+  "effects": [],
+  "metadata": {}
+}
+```
+
+| Field | Required | Type | Description |
+|---|---|---|---|
+| `aitl_schema` | **YES** | string | Always `"ImageClip.1"`. |
+| `id` | **YES** | string | Unique segment ID within the track. |
+| `asset_id` | **YES** | string | References an `ImageAsset.1` in the asset library. |
+| `timeline_range` | **YES** | TimeRange | Placement and duration on the scene timeline. |
+| `transform` | no | Transform | Spatial transform options. |
+| `camera_motion` | no | CameraMotion | Ken Burns scale/pan offsets. |
+| `effects` | no | array | Visual effects applied strictly to this clip. |
+
+### 8.3 Caption
+
+An animated caption segment with word-level highlight timings, placed on a `"caption"` track.
 
 ```json
 {
   "aitl_schema": "Caption.1",
   "id": "cap-001",
   "text": "Artificial intelligence began as a dream.",
-  "timeline_range": { ... },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+  },
   "words": [
     {
       "text": "Artificial",
@@ -252,83 +312,217 @@ A caption is a subtitle overlay with animated word-level highlighting.
       "duration": { "aitl_schema": "RationalTime.1", "value": 12, "rate": 24 }
     }
   ],
-  "style": { ... },
+  "style": {
+    "aitl_schema": "CaptionStyle.1",
+    "position": "bottom-center"
+  },
+  "playback_behavior": "karaoke",
+  "metadata": {}
+}
+```
+
+### 8.4 Subtitle
+
+A standard static or phrase-level subtitle overlay, placed on a `"caption"` track.
+
+```json
+{
+  "aitl_schema": "Subtitle.1",
+  "id": "sub-001",
+  "text": "Chapter 1: The ENIAC",
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 240, "rate": 24 }
+  },
+  "style": {
+    "aitl_schema": "CaptionStyle.1",
+    "position": "top-center"
+  },
   "metadata": {}
 }
 ```
 
 | Field | Required | Type | Description |
 |---|---|---|---|
-| `aitl_schema` | **YES** | string | Always `"Caption.1"`. |
-| `id` | **YES** | string | Unique within the track. |
-| `text` | **YES** | string | The full caption text. |
-| `timeline_range` | **YES** | TimeRange | On-screen period. |
-| `words` | **YES** | array | Array of Word objects with per-word timing for highlighting. |
-| `style` | **YES** | object | CaptionStyle object. |
-| `playback_behavior` | no | string | `"pop-on"` (default), `"karaoke"`, `"typewriter"`, `"fade-in-out"`. |
-| `metadata` | no | object | Extensible metadata. |
+| `aitl_schema` | **YES** | string | Always `"Subtitle.1"`. |
+| `id` | **YES** | string | Unique segment ID within the track. |
+| `text` | **YES** | string | Full subtitle text string. |
+| `timeline_range` | **YES** | TimeRange | Duration on-screen. |
+| `style` | **YES** | CaptionStyle | Font and background formatting options. |
 
-### 8.3 Text
+### 8.5 NarrationClip
 
-A text segment is a static or animated text overlay (title, lower third, label).
+A narration audio clip generated from a TTS stage, placed on an `"audio"` track.
 
 ```json
 {
-  "aitl_schema": "Text.1",
-  "id": "txt-001",
-  "content": "The Rise of AI",
-  "timeline_range": { ... },
-  "position": { "x": 960, "y": 100 },
-  "style": { ... },
-  "animation_in": { ... },
-  "animation_out": { ... },
+  "aitl_schema": "NarrationClip.1",
+  "id": "nar-001",
+  "asset_id": "narration-wav",
+  "source_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+  },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+  },
+  "voice": "default-male",
+  "volume": 1.0,
   "effects": [],
+  "metadata": {}
+}
+```
+
+### 8.6 MusicClip
+
+A background music audio clip, placed on an `"audio"` track, supporting ducking triggers.
+
+```json
+{
+  "aitl_schema": "MusicClip.1",
+  "id": "mus-001",
+  "asset_id": "background-music",
+  "source_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
+  },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
+  },
+  "volume": 0.3,
+  "duck_groups": ["nar-001"],
+  "fade_in": { "aitl_schema": "RationalTime.1", "value": 24, "rate": 24 },
+  "fade_out": { "aitl_schema": "RationalTime.1", "value": 24, "rate": 24 }
+}
+```
+
+### 8.7 SFXClip
+
+A short sound effect audio clip, placed on an `"audio"` track.
+
+```json
+{
+  "aitl_schema": "SFXClip.1",
+  "id": "sfx-bell-001",
+  "asset_id": "bell-ring-mp3",
+  "source_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 48, "rate": 24 }
+  },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 180, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 48, "rate": 24 }
+  },
+  "volume": 0.8,
   "metadata": {}
 }
 ```
 
 | Field | Required | Type | Description |
 |---|---|---|---|
-| `aitl_schema` | **YES** | string | Always `"Text.1"`. |
-| `id` | **YES** | string | Unique within the track. |
-| `content` | **YES** | string | The text string. |
-| `timeline_range` | **YES** | TimeRange | On-screen period. |
-| `position` | **YES** | object | `{ x, y }` in pixels. |
-| `style` | **YES** | object | TextStyle object. |
-| `anchor` | no | object | Anchor point `{ x, y }` in normalized coords `[0,1]`. Default: `{0.5, 0.5}`. |
-| `animation_in` | no | object | Animation keyframes for entrance. |
-| `animation_out` | no | object | Animation keyframes for exit. |
-| `effects` | no | array | Array of Effect objects. |
-| `metadata` | no | object | Extensible metadata. |
+| `aitl_schema` | **YES** | string | Always `"SFXClip.1"`. |
+| `id` | **YES** | string | Unique segment ID within the track. |
+| `asset_id` | **YES** | string | References an `AudioAsset.1` in the asset library. |
+| `source_range` | **YES** | TimeRange | Region of the source SFX audio file. |
+| `timeline_range` | **YES** | TimeRange | Placement and duration on the scene timeline. |
+| `volume` | no | number | Gain multiplier from 0.0 to 1.0. |
 
-### 8.4 Shape
+### 8.8 EffectSegment
 
-A shape segment is a geometric overlay (rectangle, ellipse, line, polygon).
+A timeline block that applies a visual effect over a specific duration on an `"effects"` track.
 
 ```json
 {
-  "aitl_schema": "Shape.1",
-  "id": "shp-001",
-  "shape_type": "rectangle",
-  "bounds": { "x": 100, "y": 100, "width": 200, "height": 50 },
-  "timeline_range": { ... },
-  "fill": { ... },
-  "stroke": { ... },
-  "corner_radius": 8,
-  "effects": [],
-  "metadata": {}
+  "aitl_schema": "EffectSegment.1",
+  "id": "eff-seg-001",
+  "effect": {
+    "aitl_schema": "Effect.1",
+    "id": "eff-blur",
+    "effect_type": "blur",
+    "parameters": { "radius": 5.0 }
+  },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+  }
 }
 ```
 
-### 8.5 Gap
+| Field | Required | Type | Description |
+|---|---|---|---|
+| `aitl_schema` | **YES** | string | Always `"EffectSegment.1"`. |
+| `id` | **YES** | string | Unique segment ID within the track. |
+| `effect` | **YES** | Effect | The Effect model definition to apply. |
+| `timeline_range` | **YES** | TimeRange | Active duration on the timeline. |
 
-A gap represents empty space in a track. It has no visual or audio content.
+### 8.9 CameraSegment
+
+A timeline block that applies virtual camera moves on an `"effects"` track.
+
+```json
+{
+  "aitl_schema": "CameraSegment.1",
+  "id": "cam-seg-001",
+  "camera_motion": {
+    "aitl_schema": "CameraMotion.1",
+    "start_frame": { "position": { "x": 0.0, "y": 0.0 }, "scale": 1.0, "rotation": 0.0 },
+    "end_frame": { "position": { "x": 0.05, "y": 0.05 }, "scale": 1.1, "rotation": 0.0 },
+    "easing": "ease-out-cubic"
+  },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+  }
+}
+```
+
+### 8.10 MotionSegment
+
+A timeline block that interpolates spatial layout offsets on an `"effects"` track.
+
+```json
+{
+  "aitl_schema": "MotionSegment.1",
+  "id": "mot-seg-001",
+  "animation": {
+    "aitl_schema": "Animation.1",
+    "keyframes": [
+      { "time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 }, "values": { "opacity": 0.0 } },
+      { "time": { "aitl_schema": "RationalTime.1", "value": 24, "rate": 24 }, "values": { "opacity": 1.0 } }
+    ]
+  },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+  }
+}
+```
+
+### 8.11 Gap
+
+A gap represents empty space on a track. It has no visual or audio contents.
 
 ```json
 {
   "aitl_schema": "Gap.1",
   "id": "gap-001",
-  "timeline_range": { ... },
+  "timeline_range": {
+    "aitl_schema": "TimeRange.1",
+    "start_time": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 },
+    "duration": { "aitl_schema": "RationalTime.1", "value": 120, "rate": 24 }
+  },
   "metadata": {}
 }
 ```
@@ -705,15 +899,16 @@ The `assets` object declares all external media referenced by the timeline. Asse
 
 ### 16.2 Asset URIs
 
-Asset `src` fields use URIs. Supported schemes:
+Asset `src` fields use URIs. Rather than assuming a raw local path, the system employs an extensible asset reference model to support diverse storage providers:
 
 | Scheme | Example | Description |
 |---|---|---|
-| `file://` | `file:///assets/images/intro.jpg` | Local file path (absolute or relative to project root) |
-| `http://` / `https://` | `https://cdn.example.com/video.mp4` | Remote URL (renderer must download) |
-| `data://` | `data://image/png;base64,...` | Inline base64-encoded data |
-| `generated://` | `generated://{pipeline-stage}` | Content generated by a pipeline stage (see GeneratedAsset) |
-| `plugin://` | `plugin://com.example.plugin/asset-id` | Handled by a registered plugin |
+| `local://` | `local:///assets/images/intro.jpg` | Local file path (absolute or relative to project workspace). Swaps standard `file://` assumptions. |
+| `remote://` | `remote://cdn.example.com/assets/video.mp4` | Remote HTTPS URL. Resolvers must fetch and cache this before starting the render. |
+| `package://` | `package:///images/intro.jpg` | Resolves assets relative to a self-contained DocShort package archive directory. |
+| `provider://` | `provider://pexels/image-123` | Provider namespace resolving via third-party APIs (e.g. `provider://unsplash/...` or `provider://stable-diffusion/...`). |
+| `generated://` | `generated://{pipeline-stage}` | Content dynamically generated by a preceding pipeline stage (e.g. `generated://tts`). |
+| `plugin://` | `plugin://com.example.plugin/asset-id` | Handled by a registered plugin resolver. |
 
 ### 16.3 GeneratedAsset
 
@@ -902,13 +1097,17 @@ The root `aitl_schema` value `"Project.1"` defines the overall document format v
 | `Project.1` | Root | Top-level document |
 | `Timeline.1` | Project | Container for scenes |
 | `Scene.1` | Timeline | One narrative beat |
-| `Track.1` | Scene | Stack of segments (video or audio) |
-| `Clip.1` | Track | Media playback segment |
-| `NarrationClip.1` | Track | Narration audio segment |
-| `MusicClip.1` | Track | Background music segment |
-| `Caption.1` | Track | Subtitle overlay segment |
-| `Text.1` | Track | Static/animated text overlay |
-| `Shape.1` | Track | Geometric overlay |
+| `Track.1` | Scene | Stack of segments (video, audio, caption, effects) |
+| `VideoClip.1` | Track | Video playback clip segment (allowed on `"video"` tracks) |
+| `ImageClip.1` | Track | Image playback static segment (allowed on `"video"` tracks) |
+| `Caption.1` | Track | Subtitle overlay with word timings (allowed on `"caption"` tracks) |
+| `Subtitle.1` | Track | Subtitle phrase overlay (allowed on `"caption"` tracks) |
+| `NarrationClip.1` | Track | Narration audio segment (allowed on `"audio"` tracks) |
+| `MusicClip.1` | Track | Background music segment (allowed on `"audio"` tracks) |
+| `SFXClip.1` | Track | Sound effect audio segment (allowed on `"audio"` tracks) |
+| `EffectSegment.1` | Track | Timeline modifier segment (allowed on `"effects"` tracks) |
+| `CameraSegment.1` | Track | Virtual camera motion segment (allowed on `"effects"` tracks) |
+| `MotionSegment.1` | Track | Visual layout animation segment (allowed on `"effects"` tracks) |
 | `Gap.1` | Track | Empty space |
 | `Transition.1` | Scene/Track | Blend between adjacent segments |
 | `Effect.1` | Clip/Track/Scene | Visual or audio post-processing |

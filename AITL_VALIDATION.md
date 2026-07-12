@@ -70,8 +70,8 @@ These checks run before any semantic validation.
 | Rule | Severity | Condition |
 |---|---|---|
 | Referenced asset exists | **Warning** | A clip's `asset_id` does not match any key in `assets` |
-| Asset `src` is valid URI | **Fatal** | `src` is not a valid URI with a recognized scheme |
-| Asset `src` is reachable | **Warning** | `file://` path does not exist (if checker is available); `http://` URL returns non-200 |
+| Asset `src` is valid URI | **Fatal** | `src` is not a valid URI with a recognized scheme (`local://`, `remote://`, `package://`, `provider://`, `generated://`, `plugin://`) |
+| Asset `src` is reachable | **Warning** | `local://` path does not exist (if checker is available); `remote://` URL returns non-200 |
 | ImageAsset dimensions positive | **Warning** | `width` or `height` specified but ≤ 0 |
 | GeneratedAsset has generator_stage | **Fatal** | `generator_stage` is empty or missing |
 | Asset checksum mismatch | **Warning** | `checksum` is provided but does not match computed hash |
@@ -137,6 +137,15 @@ These checks run before any semantic validation.
 | Duck groups reference valid IDs | **Warning** | A `duck_groups` entry does not match any segment ID |
 | Fade duration ≤ segment duration | **Warning** | `fade_in` or `fade_out` exceeds the segment's `timeline_range` duration |
 | Sample rate consistent | **Warning** | Asset sample rate differs from render config sample rate (will be resampled) |
+
+### 4.11 Track Segment Validation
+
+| Rule | Severity | Condition |
+|---|---|---|
+| Valid segments for video track | **Fatal** | A track of kind `"video"` contains segments other than `VideoClip.1`, `ImageClip.1`, or `Gap.1` |
+| Valid segments for caption track | **Fatal** | A track of kind `"caption"` contains segments other than `Caption.1`, `Subtitle.1`, or `Gap.1` |
+| Valid segments for audio track | **Fatal** | A track of kind `"audio"` contains segments other than `NarrationClip.1`, `MusicClip.1`, `SFXClip.1`, or `Gap.1` |
+| Valid segments for effects track | **Fatal** | A track of kind `"effects"` contains segments other than `EffectSegment.1`, `CameraSegment.1`, `MotionSegment.1`, or `Gap.1` |
 
 ---
 

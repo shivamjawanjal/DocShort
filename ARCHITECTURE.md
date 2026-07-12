@@ -353,7 +353,7 @@ The renderer is a standalone binary. No Python → Rust FFI. No GIL concerns. Th
 
 ### 4.2 Rust ↔ C++
 
-The Rust renderer calls into C++ for audio processing and FFmpeg encoding via a thin C FFI layer:
+The Rust renderer calls into C++ for audio processing and FFmpeg encoding via a thin C FFI layer using compile-time static linking:
 
 ```
 ┌────────────────────────────────────────────┐
@@ -371,15 +371,15 @@ The Rust renderer calls into C++ for audio processing and FFmpeg encoding via a 
 │  │ Engine   │               │               │
 │  │ (pure    │               ▼               │
 │  │  Rust)   │        ┌──────────────┐       │
-│  └──────────┘        │   C++ .so/.dll       │
-│  ┌──────────┐        │  (audio-engine +     │
-│  │  Effects │        │   ffmpeg-engine)     │
+│  └──────────┘        │  C++ Static  │       │
+│  ┌──────────┐        │   Library    │       │
+│  │  Effects │        │  (.a / .lib) │       │
 │  │  Engine  │        └──────────────┘       │
 │  └──────────┘                                │
 └────────────────────────────────────────────┘
 ```
 
-The C++ shared library exposes a C-compatible API defined in `ffi.rs` / `audio_engine.h` / `ffmpeg_engine.h`. Rust calls these via `unsafe` extern blocks. All audio data is passed as raw float buffers (`*mut f32`, length, sample rate, channels).
+The C++ static library compiles directly into the Rust renderer binary, exposing a C-compatible API defined in `ffi.rs` / `audio_engine.h` / `ffmpeg_engine.h`. Rust links statically at compile time and calls these via `unsafe` extern blocks. All audio data is passed as raw float buffers (`*mut f32`, length, sample rate, channels) along with explicit capacity bounds.
 
 ---
 

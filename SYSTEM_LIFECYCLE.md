@@ -362,7 +362,7 @@ Where possible, the pipeline degrades gracefully rather than failing:
 
 ### 7.4 Checkpoint / Resume
 
-After each successful stage, the Workflow Engine writes a checkpoint file:
+After each successful stage, the Workflow Engine writes a checkpoint file to track pipeline state:
 
 ```
 project/
@@ -375,13 +375,27 @@ project/
   manifest.json
 ```
 
-To resume from a failed run:
+#### 7.4.1 Checkpoint Invalidation Criteria
+Checkpoints are cached intermediate AITL files, but the system must guarantee correctness by invalidating stale cache entries. Invalidation occurs under the following checks:
+1. **File Modification Time (mtime) Checks**: The engine checks the mtime of all referenced local assets and configuration inputs. If any local asset file or config file modification timestamp is newer than the checkpoint file's creation timestamp, that stage and all dependent subsequent stages are invalidated.
+2. **Configuration Signature Mismatch**: The config hash (including CLI overrides and template selections) is stored inside the checkpoint metadata. If the hash of the current configuration differs from the stored configuration signature, the checkpoint is invalidated.
+3. **Stage Dependency Invalidation**: If an early stage (e.g. `script_gen`) is invalidated, all downstream stages (e.g. `narration_gen`, `asset_selection`) are automatically invalidated and marked for regeneration.
 
-```
+#### 7.4.2 Parallel Stage Isolated Execution & Deep Merging
+When stages run in parallel (e.g., narration generation and asset selection executing concurrently), they run in isolated workspace subdirectories to prevent write conflicts. Once both complete, a **Deep Merge** is performed by the Timeline Generator:
+1. **Deep Merge of Asset Catalogs**: The engine merges the `assets` dictionary from both stages. If duplicate asset IDs exist with different specifications, validation fails with a fatal error; otherwise, they are combined.
+2. **Track Concatenation**: Visual and audio tracks from parallel stages are sorted by timeline order and concatenated. The system ensures that track kind rules (e.g., separating captions from video) are strictly preserved during concatenation.
+3. **Timeline Continuity Verification**: The merger validates that the timeline ranges for all segments are sequential and do not conflict or overlap unexpectedly, confirming timeline continuity.
+
+#### 7.4.3 Resume Diagnostics & Recovery
+When resuming a pipeline via:
+```bash
 docushort generate --resume <project_id>
 ```
-
-The Workflow Engine loads the manifest, skips completed stages, and continues from the first incomplete stage.
+The Workflow Engine runs active diagnostics before resuming execution:
+- It checks each checkpoint file against the invalidation rules (mtime, config mismatch).
+- If validation fails, it prints a diagnostic warning to stdout (e.g. `[Warning] Checkpoint 03_narration_gen.aitl.json is stale (mtime mismatch of asset 'narration.wav'). Invalidation cascading to subsequent stages.`).
+- It automatically falls back to a clean rebuild of the invalidated stages, skipping only the verified, clean checkpoints. This ensures deterministic outputs without stale assets.
 
 ---
 

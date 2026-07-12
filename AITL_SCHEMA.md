@@ -187,7 +187,7 @@ This document defines the complete JSON Schema (Draft 2020-12) for AITL. A rende
     "name": { "type": "string" },
     "kind": {
       "type": "string",
-      "enum": ["video", "audio"]
+      "enum": ["video", "caption", "audio", "effects"]
     },
     "segments": {
       "type": "array",
@@ -198,7 +198,75 @@ This document defines the complete JSON Schema (Draft 2020-12) for AITL. A rende
       "items": { "$ref": "#/definitions/Effect" }
     },
     "metadata": { "$ref": "#/definitions/Metadata" }
-  }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "video" } } },
+      "then": {
+        "properties": {
+          "segments": {
+            "items": {
+              "anyOf": [
+                { "$ref": "#/definitions/VideoClip" },
+                { "$ref": "#/definitions/ImageClip" },
+                { "$ref": "#/definitions/Gap" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "caption" } } },
+      "then": {
+        "properties": {
+          "segments": {
+            "items": {
+              "anyOf": [
+                { "$ref": "#/definitions/Caption" },
+                { "$ref": "#/definitions/Subtitle" },
+                { "$ref": "#/definitions/Gap" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "audio" } } },
+      "then": {
+        "properties": {
+          "segments": {
+            "items": {
+              "anyOf": [
+                { "$ref": "#/definitions/NarrationClip" },
+                { "$ref": "#/definitions/MusicClip" },
+                { "$ref": "#/definitions/SFXClip" },
+                { "$ref": "#/definitions/Gap" }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "effects" } } },
+      "then": {
+        "properties": {
+          "segments": {
+            "items": {
+              "anyOf": [
+                { "$ref": "#/definitions/EffectSegment" },
+                { "$ref": "#/definitions/CameraSegment" },
+                { "$ref": "#/definitions/MotionSegment" },
+                { "$ref": "#/definitions/Gap" }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
 }
 ```
 
@@ -211,12 +279,16 @@ This document defines the complete JSON Schema (Draft 2020-12) for AITL. A rende
   "$id": "#/definitions/Segment",
   "title": "Segment",
   "oneOf": [
-    { "$ref": "#/definitions/Clip" },
+    { "$ref": "#/definitions/VideoClip" },
+    { "$ref": "#/definitions/ImageClip" },
+    { "$ref": "#/definitions/Caption" },
+    { "$ref": "#/definitions/Subtitle" },
     { "$ref": "#/definitions/NarrationClip" },
     { "$ref": "#/definitions/MusicClip" },
-    { "$ref": "#/definitions/Caption" },
-    { "$ref": "#/definitions/Text" },
-    { "$ref": "#/definitions/Shape" },
+    { "$ref": "#/definitions/SFXClip" },
+    { "$ref": "#/definitions/EffectSegment" },
+    { "$ref": "#/definitions/CameraSegment" },
+    { "$ref": "#/definitions/MotionSegment" },
     { "$ref": "#/definitions/Gap" }
   ]
 }
@@ -224,12 +296,170 @@ This document defines the complete JSON Schema (Draft 2020-12) for AITL. A rende
 
 ---
 
-### Clip
+### VideoClip
+
+```json
+{
+  "$id": "#/definitions/VideoClip",
+  "title": "VideoClip",
+  "type": "object",
+  "required": ["aitl_schema", "id", "asset_id", "source_range", "timeline_range"],
+  "properties": {
+    "aitl_schema": { "type": "string", "const": "VideoClip.1" },
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "asset_id": { "type": "string" },
+    "source_range": { "$ref": "#/definitions/TimeRange" },
+    "timeline_range": { "$ref": "#/definitions/TimeRange" },
+    "transform": { "$ref": "#/definitions/Transform" },
+    "speed": { "type": "number", "minimum": 0.01, "default": 1.0 },
+    "effects": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/Effect" }
+    },
+    "metadata": { "$ref": "#/definitions/Metadata" }
+  }
+}
+```
+
+---
+
+### ImageClip
+
+```json
+{
+  "$id": "#/definitions/ImageClip",
+  "title": "ImageClip",
+  "type": "object",
+  "required": ["aitl_schema", "id", "asset_id", "timeline_range"],
+  "properties": {
+    "aitl_schema": { "type": "string", "const": "ImageClip.1" },
+    "id": { "type": "string" },
+    "name": { "type": "string" },
+    "asset_id": { "type": "string" },
+    "timeline_range": { "$ref": "#/definitions/TimeRange" },
+    "transform": { "$ref": "#/definitions/Transform" },
+    "camera_motion": { "$ref": "#/definitions/CameraMotion" },
+    "effects": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/Effect" }
+    },
+    "metadata": { "$ref": "#/definitions/Metadata" }
+  }
+}
+```
+
+---
+
+### Subtitle
+
+```json
+{
+  "$id": "#/definitions/Subtitle",
+  "title": "Subtitle",
+  "type": "object",
+  "required": ["aitl_schema", "id", "text", "timeline_range", "style"],
+  "properties": {
+    "aitl_schema": { "type": "string", "const": "Subtitle.1" },
+    "id": { "type": "string" },
+    "text": { "type": "string" },
+    "timeline_range": { "$ref": "#/definitions/TimeRange" },
+    "style": { "$ref": "#/definitions/CaptionStyle" },
+    "metadata": { "$ref": "#/definitions/Metadata" }
+  }
+}
+```
+
+---
+
+### SFXClip
+
+```json
+{
+  "$id": "#/definitions/SFXClip",
+  "title": "SFXClip",
+  "type": "object",
+  "required": ["aitl_schema", "id", "asset_id", "source_range", "timeline_range"],
+  "properties": {
+    "aitl_schema": { "type": "string", "const": "SFXClip.1" },
+    "id": { "type": "string" },
+    "asset_id": { "type": "string" },
+    "source_range": { "$ref": "#/definitions/TimeRange" },
+    "timeline_range": { "$ref": "#/definitions/TimeRange" },
+    "volume": { "type": "number", "minimum": 0.0, "maximum": 1.0, "default": 1.0 },
+    "metadata": { "$ref": "#/definitions/Metadata" }
+  }
+}
+```
+
+---
+
+### EffectSegment
+
+```json
+{
+  "$id": "#/definitions/EffectSegment",
+  "title": "EffectSegment",
+  "type": "object",
+  "required": ["aitl_schema", "id", "effect", "timeline_range"],
+  "properties": {
+    "aitl_schema": { "type": "string", "const": "EffectSegment.1" },
+    "id": { "type": "string" },
+    "effect": { "$ref": "#/definitions/Effect" },
+    "timeline_range": { "$ref": "#/definitions/TimeRange" },
+    "metadata": { "$ref": "#/definitions/Metadata" }
+  }
+}
+```
+
+---
+
+### CameraSegment
+
+```json
+{
+  "$id": "#/definitions/CameraSegment",
+  "title": "CameraSegment",
+  "type": "object",
+  "required": ["aitl_schema", "id", "camera_motion", "timeline_range"],
+  "properties": {
+    "aitl_schema": { "type": "string", "const": "CameraSegment.1" },
+    "id": { "type": "string" },
+    "camera_motion": { "$ref": "#/definitions/CameraMotion" },
+    "timeline_range": { "$ref": "#/definitions/TimeRange" },
+    "metadata": { "$ref": "#/definitions/Metadata" }
+  }
+}
+```
+
+---
+
+### MotionSegment
+
+```json
+{
+  "$id": "#/definitions/MotionSegment",
+  "title": "MotionSegment",
+  "type": "object",
+  "required": ["aitl_schema", "id", "animation", "timeline_range"],
+  "properties": {
+    "aitl_schema": { "type": "string", "const": "MotionSegment.1" },
+    "id": { "type": "string" },
+    "animation": { "$ref": "#/definitions/Animation" },
+    "timeline_range": { "$ref": "#/definitions/TimeRange" },
+    "metadata": { "$ref": "#/definitions/Metadata" }
+  }
+}
+```
+
+---
+
+### Clip (Deprecated)
 
 ```json
 {
   "$id": "#/definitions/Clip",
-  "title": "Clip",
+  "title": "Clip (Deprecated - use VideoClip or ImageClip)",
   "type": "object",
   "required": ["aitl_schema", "id", "asset_id", "source_range", "timeline_range"],
   "properties": {
@@ -249,6 +479,7 @@ This document defines the complete JSON Schema (Draft 2020-12) for AITL. A rende
     "metadata": { "$ref": "#/definitions/Metadata" }
   }
 }
+
 ```
 
 ### NarrationClip

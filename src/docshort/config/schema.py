@@ -6,7 +6,7 @@ and the ability to coerce raw dictionaries into typed config models.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, NoReturn
 
 from docshort.config.exceptions import ConfigTypeError, ConfigValidationError
 from docshort.config.models import Config
@@ -24,6 +24,7 @@ def validate_and_build(raw: dict[str, Any], source: str = "<unknown>") -> Config
 
     Raises:
         ConfigValidationError: If any field fails validation.
+
     """
     try:
         return Config.model_validate(raw, strict=False)
@@ -31,7 +32,7 @@ def validate_and_build(raw: dict[str, Any], source: str = "<unknown>") -> Config
         _re_raise_as_config_error(exc, source)
 
 
-def _re_raise_as_config_error(exc: Exception, source: str) -> None:
+def _re_raise_as_config_error(exc: Exception, source: str) -> NoReturn:
     """Convert Pydantic validation errors into ConfigValidationError."""
     from pydantic import ValidationError
 
@@ -48,7 +49,9 @@ def _re_raise_as_config_error(exc: Exception, source: str) -> None:
     raise ConfigValidationError(field_path, f"{source}: {msg}") from exc
 
 
-def validate_partial(raw: dict[str, Any], source: str = "<unknown>") -> Optional[ConfigValidationError]:
+def validate_partial(
+    raw: dict[str, Any], source: str = "<unknown>"
+) -> ConfigValidationError | None:
     """Validate a raw dictionary without raising.
 
     Args:
@@ -57,6 +60,7 @@ def validate_partial(raw: dict[str, Any], source: str = "<unknown>") -> Optional
 
     Returns:
         The first validation error, or ``None`` if valid.
+
     """
     try:
         validate_and_build(raw, source=source)
@@ -81,12 +85,13 @@ def coerce_value(field_path: str, value: Any, expected_type: str) -> Any:
 
     Raises:
         ConfigTypeError: If coercion is not possible.
+
     """
     if expected_type == "int":
         try:
             return int(value)
         except (ValueError, TypeError) as exc:
-            raise ConfigTypeError(field_path, f"Cannot coerce to int: {value}") from exc
+            raise ConfigTypeError(field_path, expected="int", actual=type(value).__name__) from exc
 
     if expected_type == "bool":
         if isinstance(value, bool):
@@ -99,10 +104,11 @@ def coerce_value(field_path: str, value: Any, expected_type: str) -> Any:
         try:
             return bool(int(value))
         except (ValueError, TypeError) as exc:
-            raise ConfigTypeError(field_path, f"Cannot coerce to bool: {value}") from exc
+            raise ConfigTypeError(field_path, expected="bool", actual=type(value).__name__) from exc
 
     if expected_type == "list" and isinstance(value, str):
         import json
+
         try:
             parsed = json.loads(value)
             if isinstance(parsed, list):

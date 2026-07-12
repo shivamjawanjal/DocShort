@@ -13,11 +13,11 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from docshort.config.defaults import load_defaults
 from docshort.config.environment import load_env_overrides
-from docshort.config.exceptions import ConfigError, ConfigValidationError
+from docshort.config.exceptions import ConfigValidationError
 from docshort.config.loader import load_config_file_optional, merge_dicts
 from docshort.config.models import Config
 from docshort.config.schema import validate_and_build
@@ -32,7 +32,13 @@ class ConfigManager:
     """
 
     def __init__(self) -> None:
-        self._config: Optional[Config] = None
+        """Initialize the ConfigManager with empty cache state."""
+        self._config: Config | None = None
+        self._last_user_config_path: str | Path | None = None
+        self._last_project_config_path: str | Path | None = None
+        self._last_cli_overrides: dict[str, Any] | None = None
+        self._last_runtime_overrides: dict[str, Any] | None = None
+        self._loaded_once: bool = False
 
     @property
     def config(self) -> Config:
@@ -40,6 +46,7 @@ class ConfigManager:
 
         Raises:
             RuntimeError: If ``load()`` has not been called yet.
+
         """
         if self._config is None:
             raise RuntimeError("Configuration not loaded. Call load() first.")
@@ -47,10 +54,10 @@ class ConfigManager:
 
     def load(
         self,
-        user_config_path: Optional[str | Path] = None,
-        project_config_path: Optional[str | Path] = None,
-        cli_overrides: Optional[dict[str, Any]] = None,
-        runtime_overrides: Optional[dict[str, Any]] = None,
+        user_config_path: str | Path | None = None,
+        project_config_path: str | Path | None = None,
+        cli_overrides: dict[str, Any] | None = None,
+        runtime_overrides: dict[str, Any] | None = None,
     ) -> Config:
         """Load and merge configuration from all layers.
 
@@ -65,7 +72,14 @@ class ConfigManager:
 
         Raises:
             ConfigError: If any layer fails to load or validate.
+
         """
+        self._last_user_config_path = user_config_path
+        self._last_project_config_path = project_config_path
+        self._last_cli_overrides = cli_overrides
+        self._last_runtime_overrides = runtime_overrides
+        self._loaded_once = True
+
         layers: list[tuple[str, dict[str, Any]]] = [
             ("defaults", load_defaults()),
         ]
@@ -94,6 +108,7 @@ class ConfigManager:
                 logger.debug("Merged layer '%s': %s", layer_name, _sanitize_for_logs(layer_data))
             except Exception as exc:
                 from docshort.config.exceptions import ConfigMergeError
+
                 raise ConfigMergeError(str(exc), source_layer=layer_name) from exc
 
         logger.info("Configuration loaded from %d layer(s)", len(layers))
@@ -116,8 +131,16 @@ class ConfigManager:
 
         Raises:
             RuntimeError: If ``load()`` was never called.
+
         """
-        raise NotImplementedError("Reload requires storing previous load args")
+        if not self._loaded_once:
+            raise RuntimeError("Configuration not loaded. Call load() first.")
+        return self.load(
+            user_config_path=self._last_user_config_path,
+            project_config_path=self._last_project_config_path,
+            cli_overrides=self._last_cli_overrides,
+            runtime_overrides=self._last_runtime_overrides,
+        )
 
 
 def _sanitize_for_logs(data: dict[str, Any]) -> dict[str, Any]:

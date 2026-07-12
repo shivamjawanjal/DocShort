@@ -36,15 +36,10 @@ A 30-second documentary with one image, narration audio, captions, and backgroun
             "kind": "video",
             "segments": [
               {
-                "aitl_schema": "Clip.1",
+                "aitl_schema": "ImageClip.1",
                 "id": "clip-main-image",
                 "name": "Early Computer",
                 "asset_id": "img-eniac",
-                "source_range": {
-                  "aitl_schema": "TimeRange.1",
-                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-                  "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
-                },
                 "timeline_range": {
                   "aitl_schema": "TimeRange.1",
                   "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
@@ -72,7 +67,16 @@ A 30-second documentary with one image, narration audio, captions, and backgroun
                   "easing": "ease-in-out-cubic",
                   "motion_type": "ken-burns-slow-in"
                 }
-              },
+              }
+            ],
+            "effects": [],
+            "metadata": {}
+          },
+          {
+            "aitl_schema": "Track.1",
+            "id": "track-captions-main",
+            "kind": "caption",
+            "segments": [
               {
                 "aitl_schema": "Caption.1",
                 "id": "cap-line-1",
@@ -213,7 +217,7 @@ A 30-second documentary with one image, narration audio, captions, and backgroun
     "img-eniac": {
       "aitl_schema": "ImageAsset.1",
       "id": "img-eniac",
-      "src": "file://assets/images/eniac.jpg",
+      "src": "local:///assets/images/eniac.jpg",
       "width": 1920,
       "height": 1080,
       "checksum": "sha256:a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3"
@@ -221,7 +225,7 @@ A 30-second documentary with one image, narration audio, captions, and backgroun
     "narration-wav": {
       "aitl_schema": "AudioAsset.1",
       "id": "narration-wav",
-      "src": "file://assets/audio/narration.wav",
+      "src": "local:///assets/audio/narration.wav",
       "channels": 1,
       "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 },
@@ -230,7 +234,7 @@ A 30-second documentary with one image, narration audio, captions, and backgroun
     "bg-music": {
       "aitl_schema": "AudioAsset.1",
       "id": "bg-music",
-      "src": "file://assets/audio/cinematic-underscore.mp3",
+      "src": "local:///assets/audio/cinematic-underscore.mp3",
       "channels": 2,
       "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 2880, "rate": 24 },
@@ -293,19 +297,14 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
         "tracks": [
           {
             "aitl_schema": "Track.1",
-            "id": "track-video",
+            "id": "track-video-main",
             "kind": "video",
             "segments": [
               {
-                "aitl_schema": "Clip.1",
+                "aitl_schema": "ImageClip.1",
                 "id": "clip-brain",
                 "name": "Brain vs Computer",
                 "asset_id": "img-brain-circuit",
-                "source_range": {
-                  "aitl_schema": "TimeRange.1",
-                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-                  "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
-                },
                 "timeline_range": {
                   "aitl_schema": "TimeRange.1",
                   "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
@@ -324,43 +323,6 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
                   "end_frame": { "position": { "x": 0.02, "y": 0.01 }, "scale": 1.1, "rotation": 0.0 },
                   "easing": "ease-in-out-cubic",
                   "motion_type": "ken-burns-slow-in"
-                }
-              },
-              {
-                "aitl_schema": "Text.1",
-                "id": "txt-title",
-                "content": "THE RISE OF ARTIFICIAL INTELLIGENCE",
-                "timeline_range": {
-                  "aitl_schema": "TimeRange.1",
-                  "start_time": { "aitl_schema": "RationalTime.1", "value": 48, "rate": 24 },
-                  "duration": { "aitl_schema": "RationalTime.1", "value": 240, "rate": 24 }
-                },
-                "position": { "x": 960, "y": 120 },
-                "anchor": { "x": 0.5, "y": 0.5 },
-                "style": {
-                  "aitl_schema": "TextStyle.1",
-                  "font_family": "Playfair Display",
-                  "font_size": 64,
-                  "font_weight": 700,
-                  "text_color": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 },
-                  "alignment": "center",
-                  "transform": "uppercase",
-                  "letter_spacing": 4.0
-                },
-                "animation_in": {
-                  "aitl_schema": "Animation.1",
-                  "keyframes": [
-                    {
-                      "time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-                      "values": { "opacity": 0.0, "position.y": 180 },
-                      "easing": "ease-out-cubic"
-                    },
-                    {
-                      "time": { "aitl_schema": "RationalTime.1", "value": 24, "rate": 24 },
-                      "values": { "opacity": 1.0, "position.y": 120 },
-                      "easing": "ease-out-cubic"
-                    }
-                  ]
                 }
               }
             ],
@@ -381,8 +343,31 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
           },
           {
             "aitl_schema": "Track.1",
-            "id": "track-captions",
+            "id": "track-video-overlay",
             "kind": "video",
+            "segments": [
+              {
+                "aitl_schema": "ImageClip.1",
+                "id": "clip-title",
+                "name": "Title Graphic",
+                "asset_id": "img-title-text",
+                "timeline_range": {
+                  "aitl_schema": "TimeRange.1",
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 48, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 240, "rate": 24 }
+                },
+                "transform": {
+                  "aitl_schema": "Transform.1",
+                  "position": { "x": 960, "y": 120 },
+                  "anchor": { "x": 0.5, "y": 0.5 }
+                }
+              }
+            ]
+          },
+          {
+            "aitl_schema": "Track.1",
+            "id": "track-captions",
+            "kind": "caption",
             "segments": [
               {
                 "aitl_schema": "Caption.1",
@@ -471,15 +456,10 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
             "kind": "video",
             "segments": [
               {
-                "aitl_schema": "Clip.1",
+                "aitl_schema": "ImageClip.1",
                 "id": "clip-turing",
                 "name": "Alan Turing",
                 "asset_id": "img-turing",
-                "source_range": {
-                  "aitl_schema": "TimeRange.1",
-                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-                  "duration": { "aitl_schema": "RationalTime.1", "value": 360, "rate": 24 }
-                },
                 "timeline_range": {
                   "aitl_schema": "TimeRange.1",
                   "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
@@ -500,15 +480,10 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
                 }
               },
               {
-                "aitl_schema": "Clip.1",
+                "aitl_schema": "ImageClip.1",
                 "id": "clip-dartmouth",
                 "name": "Dartmouth Conference",
                 "asset_id": "img-dartmouth",
-                "source_range": {
-                  "aitl_schema": "TimeRange.1",
-                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-                  "duration": { "aitl_schema": "RationalTime.1", "value": 360, "rate": 24 }
-                },
                 "timeline_range": {
                   "aitl_schema": "TimeRange.1",
                   "start_time": { "aitl_schema": "RationalTime.1", "value": 360, "rate": 24 },
@@ -532,7 +507,7 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
           {
             "aitl_schema": "Track.1",
             "id": "track-captions-scene2",
-            "kind": "video",
+            "kind": "caption",
             "segments": [
               {
                 "aitl_schema": "Caption.1",
@@ -611,15 +586,10 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
             "kind": "video",
             "segments": [
               {
-                "aitl_schema": "Clip.1",
+                "aitl_schema": "ImageClip.1",
                 "id": "clip-ai-modern",
                 "name": "Modern AI",
                 "asset_id": "img-ai-modern",
-                "source_range": {
-                  "aitl_schema": "TimeRange.1",
-                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
-                  "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
-                },
                 "timeline_range": {
                   "aitl_schema": "TimeRange.1",
                   "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
@@ -643,7 +613,7 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
           {
             "aitl_schema": "Track.1",
             "id": "track-captions-scene3",
-            "kind": "video",
+            "kind": "caption",
             "segments": [
               {
                 "aitl_schema": "Caption.1",
@@ -753,39 +723,51 @@ A 90-second documentary with 3 scenes, multiple images per scene, transitions be
   "assets": {
     "img-brain-circuit": {
       "aitl_schema": "ImageAsset.1", "id": "img-brain-circuit",
-      "src": "file://assets/images/brain-circuit.jpg",
+      "src": "local:///assets/images/brain-circuit.jpg",
       "width": 1920, "height": 1080
     },
     "img-turing": {
       "aitl_schema": "ImageAsset.1", "id": "img-turing",
-      "src": "file://assets/images/alan-turing.jpg",
+      "src": "local:///assets/images/alan-turing.jpg",
       "width": 1920, "height": 1080
     },
     "img-dartmouth": {
       "aitl_schema": "ImageAsset.1", "id": "img-dartmouth",
-      "src": "file://assets/images/dartmouth-1956.jpg",
+      "src": "local:///assets/images/dartmouth-1956.jpg",
       "width": 1920, "height": 1080
     },
     "img-ai-modern": {
       "aitl_schema": "ImageAsset.1", "id": "img-ai-modern",
-      "src": "file://assets/images/ai-modern.jpg",
+      "src": "local:///assets/images/ai-modern.jpg",
       "width": 1920, "height": 1080
+    },
+    "img-title-text": {
+      "aitl_schema": "GeneratedAsset.1",
+      "id": "img-title-text",
+      "generator_stage": "text-rasterizer",
+      "generator_params": {
+        "content": "THE RISE OF ARTIFICIAL INTELLIGENCE",
+        "font_family": "Playfair Display",
+        "font_size": 64,
+        "font_weight": 700,
+        "text_color": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 }
+      }
     },
     "narration-intro": {
       "aitl_schema": "AudioAsset.1", "id": "narration-intro",
-      "src": "file://assets/audio/narration-intro.wav",
+      "src": "local:///assets/audio/narration-intro.wav",
       "channels": 1, "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
     },
     "narration-history": {
       "aitl_schema": "AudioAsset.1", "id": "narration-history",
-      "src": "file://assets/audio/narration-history.wav",
+      "src": "local:///assets/audio/narration-history.wav",
       "channels": 1, "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
     },
     "narration-modern": {
       "aitl_schema": "AudioAsset.1", "id": "narration-modern",
-      "src": "file://assets/audio/narration-modern.wav",
+      "src": "local:///assets/audio/narration-modern.wav",
       "channels": 1, "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
     }
@@ -852,7 +834,7 @@ Demonstrates how a third-party plugin stores custom data in the `extensions` nam
     },
     "com.custom.color-grader": {
       "version": "2.1",
-      "lut_path": "file://assets/luts/documentary-warm.cube",
+      "lut_path": "local:///assets/luts/documentary-warm.cube",
       "temperature_shift": -5,
       "contrast_boost": 1.15,
       "shadow_tint": { "r": 0.9, "g": 0.7, "b": 0.5, "a": 1.0 }
@@ -900,45 +882,45 @@ After the narrator stage processes Example 2, it adds generated assets to the AI
   "assets": {
     "img-brain-circuit": {
       "aitl_schema": "ImageAsset.1", "id": "img-brain-circuit",
-      "src": "file://assets/images/brain-circuit.jpg",
+      "src": "local:///assets/images/brain-circuit.jpg",
       "width": 1920, "height": 1080
     },
     "img-turing": {
       "aitl_schema": "ImageAsset.1", "id": "img-turing",
-      "src": "file://assets/images/alan-turing.jpg",
+      "src": "local:///assets/images/alan-turing.jpg",
       "width": 1920, "height": 1080
     },
     "img-dartmouth": {
       "aitl_schema": "ImageAsset.1", "id": "img-dartmouth",
-      "src": "file://assets/images/dartmouth-1956.jpg",
+      "src": "local:///assets/images/dartmouth-1956.jpg",
       "width": 1920, "height": 1080
     },
     "img-ai-modern": {
       "aitl_schema": "ImageAsset.1", "id": "img-ai-modern",
-      "src": "file://assets/images/ai-modern.jpg",
+      "src": "local:///assets/images/ai-modern.jpg",
       "width": 1920, "height": 1080
     },
     "narration-intro": {
       "aitl_schema": "AudioAsset.1", "id": "narration-intro",
-      "src": "file://assets/audio/narration-intro.wav",
+      "src": "local:///assets/audio/narration-intro.wav",
       "channels": 1, "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
     },
     "narration-history": {
       "aitl_schema": "AudioAsset.1", "id": "narration-history",
-      "src": "file://assets/audio/narration-history.wav",
+      "src": "local:///assets/audio/narration-history.wav",
       "channels": 1, "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
     },
     "narration-modern": {
       "aitl_schema": "AudioAsset.1", "id": "narration-modern",
-      "src": "file://assets/audio/narration-modern.wav",
+      "src": "local:///assets/audio/narration-modern.wav",
       "channels": 1, "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 720, "rate": 24 }
     },
     "bg-music": {
       "aitl_schema": "AudioAsset.1", "id": "bg-music",
-      "src": "file://assets/audio/cinematic-score.mp3",
+      "src": "local:///assets/audio/cinematic-score.mp3",
       "channels": 2, "sample_rate": 44100,
       "duration": { "aitl_schema": "RationalTime.1", "value": 4320, "rate": 24 }
     }
