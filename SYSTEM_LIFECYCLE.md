@@ -40,23 +40,37 @@
 │     └── Log cache status (hits, misses, size)                    │
 │                                                                  │
 │  5. Project Manager Initialization                               │
-│     ├── Create project working directory:                        │
-│     │   ~/.docshort/projects/<project_id>/                       │
-│     │       ├── aitl/          ← all intermediate AITL files    │
-│     │       ├── audio/         ← narration, music downloads     │
-│     │       ├── images/        ← downloaded/generated images    │
-│     │       ├── output/        ← final MP4 + reports            │
-│     │       └── manifest.json  ← artifact tracking file         │
-│     ├── Generate unique project ID (UUID4)                       │
-│     ├── Initialize artifact manifest                             │
-│     └── Log project creation                                     │
+│     ├── Project path resolved:                                     │
+│     │   - If --project provided: use as-is                         │
+│     │   - If --resume provided: discovery from working dir         │
+│     │   - If generate --topic: create_project() at default path    │
+│     │     (config.project_default_dir / topic sanitized as name)   │
+│     ├── Call ProjectManager.open_project(path)                     │
+│     │   or ProjectManager.create_project(name, path)               │
+│     ├── Acquire advisory lock on project.lock (shared)             │
+│     ├── Log project loaded: project_id, name, root path            │
+│     └── Return ProjectContext                                       │
 │                                                                  │
-│  6. Template Manager Initialization                              │
+│  6. Asset Manager Initialization                                  │
+│     ├── Create AssetManager instance (ProjectContext, AssetConfig) │
+│     ├── Load asset_index.json (if exists)                          │
+│     ├── Verify asset directories (assets/, cache/)                │
+│     └── Log asset count and cache status                           │
+│                                                                  │
+│  7. Timeline Engine Initialization                                │
+│     ├── Create TimelineEngine instance (ProjectContext,            │
+│     │   Config, AssetManager)                                      │
+│     ├── Load existing timeline (if exists in project)              │
+│     ├── Validate loaded timeline (Structural mode)                 │
+│     ├── Register event listeners (logging, dirty tracking)         │
+│     └── Log timeline status (scenes, tracks, duration)             │
+│                                                                  │
+│  8. Template Manager Initialization                              │
 │     ├── Load all template YAML files from templates/presets/     │
 │     ├── Parse and validate template structures                   │
 │     └── Log loaded templates count                               │
 │                                                                  │
-│  7. Plugin Manager Initialization                                │
+│  9. Plugin Manager Initialization                                │
 │     ├── Scan plugin directories from config                      │
 │     ├── For each valid plugin file:                              │
 │     │   ├── Load Python module                                   │
@@ -65,20 +79,20 @@
 │     ├── Log loaded plugins                                       │
 │     └── (Non-fatal: plugin load failures logged as warnings)     │
 │                                                                  │
-│  8. AI Director Initialization                                   │
+│ 10. AI Director Initialization                                   │
 │     ├── Initialize LLM client (API key, endpoint, model)         │
 │     ├── Verify connectivity (health check / lightweight call)    │
 │     ├── Load prompt templates from prompts/ directory            │
 │     └── Log AI director ready                                    │
 │                                                                  │
-│  9. Workflow Engine Initialization                               │
+│ 11. Workflow Engine Initialization                               │
 │     ├── Load stage graph definition (default pipeline)           │
 │     ├── Create StageGraph with topological ordering              │
 │     ├── Validate all stage modules are importable                │
 │     ├── Initialize checkpoint system for resume support          │
 │     └── Log pipeline ready with stage list                       │
 │                                                                  │
-│ 10. Pipeline Execution                                           │
+│ 12. Pipeline Execution                                           │
 │     ├── Fire plugin hook: before_pipeline                        │
 │     ├── Execute stages in dependency order:                      │
 │     │   ├── Stage 1: Script Generation                           │
@@ -365,14 +379,18 @@ Where possible, the pipeline degrades gracefully rather than failing:
 After each successful stage, the Workflow Engine writes a checkpoint file to track pipeline state:
 
 ```
-project/
-  aitl/
+<project_root>/
+  timeline/
     01_script_gen.aitl.json
     02_scene_planner.aitl.json
     03_narration_gen.aitl.json
     04_asset_selection.aitl.json
     05_timeline_gen.aitl.json
-  manifest.json
+  checkpoints/
+    script_gen.json
+    scene_planner.json
+    narration_gen.json
+  project.yaml        ← metadata, checkpoint index, asset index
 ```
 
 #### 7.4.1 Checkpoint Invalidation Criteria
@@ -394,7 +412,7 @@ docushort generate --resume <project_id>
 ```
 The Workflow Engine runs active diagnostics before resuming execution:
 - It checks each checkpoint file against the invalidation rules (mtime, config mismatch).
-- If validation fails, it prints a diagnostic warning to stdout (e.g. `[Warning] Checkpoint 03_narration_gen.aitl.json is stale (mtime mismatch of asset 'narration.wav'). Invalidation cascading to subsequent stages.`).
+- If validation fails, it prints a diagnostic warning to stdout (e.g. `[Warning] Checkpoint timeline/03_narration_gen.aitl.json is stale (mtime mismatch of asset 'narration.wav'). Invalidation cascading to subsequent stages.`).
 - It automatically falls back to a clean rebuild of the invalidated stages, skipping only the verified, clean checkpoints. This ensures deterministic outputs without stale assets.
 
 ---
@@ -461,7 +479,7 @@ Audio Engine / FFmpeg Engine:
 
 | Resource | Cleanup Point | Method |
 |---|---|---|
-| Temporary AITL files | On success | Removed from working dir, only final kept |
+| Temporary AITL files | On success | Removed from timeline/, only final kept |
 | Downloaded assets | Eviction | CacheManager LRU eviction, or `cache clean` |
 | LLM API connections | After each call | Connection pool close (httpx/requests) |
 | Rust subprocess | On pipeline end | SIGTERM → wait → SIGKILL if timeout |
@@ -469,7 +487,8 @@ Audio Engine / FFmpeg Engine:
 | FFmpeg codec contexts | On encoder destroy | AVCodecContext free |
 | Audio buffers | After mix | audio_engine_free_buffer |
 | Log file handles | On shutdown | Logger.close() |
-| Project directory | `cache clean` or manual | User-controlled |
+| Timeline Engine | On project close | Auto-save if dirty, flush event listeners |
+| Project directory | `docshort cache clean` or manual | User-controlled |
 
 ---
 
@@ -488,3 +507,74 @@ The following validation rules are applied to the merged configuration at startu
 | `cache.max_disk_size_mb` | Must be between 100 and 100000 |
 | `logging.level` | Must be DEBUG, INFO, WARN, or ERROR |
 | `assets.stock_sources` | Must be subset of [pexels, unsplash, sd] |
+
+## 11. Engineering Lifecycle
+
+DocShort follows a specification-first engineering workflow.
+
+Every feature and module progresses through the following stages:
+
+1. Task Specification
+2. Platform CTO Architecture Review
+3. Implementation Plan
+4. Implementation
+5. Milestone Review
+6. Integration
+7. Implementation Summary
+8. Final CTO Approval
+9. Documentation Update
+10. Release
+
+## Engineering Roles
+
+Platform CTO
+• Architecture
+• Reviews
+• Quality Gates
+
+Platform Engineer
+• Implementation
+• Refactoring
+• Testing
+
+Timeline Engineer
+• Timeline subsystem
+
+Integration Engineer
+• Wiring modules
+• CLI
+• Configuration
+• Logging
+
+Documentation Engineer
+• Specifications
+• ADRs
+• Session Logs
+• Changelogs
+
+## Quality Gates
+
+A module cannot progress until the current gate is approved.
+
+Gate 1 — Specification
+✓ Requirements complete
+✓ Architecture consistent
+
+Gate 2 — Planning
+✓ File plan complete
+✓ APIs defined
+
+Gate 3 — Implementation
+✓ Builds
+✓ Tests
+✓ Ruff
+✓ mypy
+
+Gate 4 — Integration
+✓ Integrated with dependencies
+✓ End-to-end verified
+
+Gate 5 — Release
+✓ Documentation updated
+✓ Session Log updated
+✓ CTO approval

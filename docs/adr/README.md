@@ -25,3 +25,4 @@ An ADR documents a significant architectural decision, including the context, op
 |---|---|---|
 | 001 | Use three-language architecture (Python + Rust + C++) | Accepted |
 | 002 | Use AITL JSON as universal pipeline contract | Accepted |
+| 003 | Separate Timeline Engine (data model) from Timeline Generator (assembler) | Accepted |

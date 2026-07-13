@@ -53,7 +53,7 @@ DocShort AI is a **pipeline of isolated stages** connected by a single data form
 
 ## 2. Module Map
 
-The system consists of 23 modules organized into four layers:
+The system consists of 24 modules organized into four layers:
 
 ### Layer 1: Foundation (Infrastructure)
 
@@ -82,6 +82,7 @@ The system consists of 23 modules organized into four layers:
 | Script Generator | Python | Call Grok API to produce documentary script from topic |
 | Scene Planner | Python | Divide script into scenes, assign visual hints, compute timing |
 | Asset Manager | Python | Search/download stock media, generate images via SD, maintain asset cache |
+| Timeline Engine | Python | Canonical timeline data model: scenes, tracks, clips, layers, temporal ordering |
 | Timeline Generator | Python | Assemble complete AITL from script + narration + assets |
 
 ### Layer 4: Rendering (Media Processing)

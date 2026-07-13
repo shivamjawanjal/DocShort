@@ -144,7 +144,8 @@ Modules must be initialized in this order:
 | 7 | Plugin Manager | Python | Depends on Config |
 | 8 | AI Director | Python | Depends on Config, Cache |
 | 9 | Workflow Engine | Python | Depends on Config, Validator, Plugin Manager |
-| 10 | CLI | Python | Depends on Config, Project Manager, Workflow Engine |
+| 10 | Timeline Engine | Python | Depends on Config, Project Manager, Asset Manager |
+| 11 | CLI | Python | Depends on Config, Project Manager, Workflow Engine |
 
 Pipeline stages execute in this order (managed by Workflow Engine):
 
@@ -179,7 +180,8 @@ Pipeline stages execute in this order (managed by Workflow Engine):
 | Script Generator | AI Director, AITL Validator | Workflow Engine |
 | Scene Planner | AI Director, AITL Validator | Workflow Engine |
 | Asset Manager | Config, Cache, AI Director | Workflow Engine |
-| Timeline Generator | AITL Validator, Config | Workflow Engine |
+| Timeline Engine | Config, Project Manager, Asset Manager | Timeline Generator, CLI |
+| Timeline Generator | AITL Validator, Config, Timeline Engine | Workflow Engine |
 
 ### Rust Modules (Layer 4)
 

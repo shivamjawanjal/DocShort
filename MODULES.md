@@ -1229,3 +1229,63 @@ llm:sha256-9090:script-gen-prompt
 - Cloud cache backend (S3, GCS)
 - Shared cache across multiple DocShort instances
 - Predictive pre-fetching
+
+---
+
+## 24. Timeline Engine
+
+**Language:** Python  
+**Layer:** Intelligence (Data Model)  
+
+**Purpose:** Provide the canonical data model and manipulation API for all timeline operations — scenes, tracks, clips, layers, and temporal ordering.
+
+**Responsibilities:**
+- Define RationalTime (tick-based) and TimeRange data models matching AITL_SPEC.md
+- Define Scene, Track, Clip, and Segment dataclasses for all 12 AITL segment types
+- Enforce track-kind/segment-type compatibility (video, caption, audio, effects)
+- Detect segment overlaps within tracks
+- Compute scene and timeline durations
+- Serialize to/from AITL JSON format
+- Validate timelines (required fields, temporal bounds, segment compatibility)
+- Integrate with Project Manager for persistence and Asset Manager for reference validation
+
+**Inputs:** Timeline construction requests from Scene Planner, Script Generator, Timeline Generator
+
+**Outputs:** Typed Python timeline dataclasses, validated AITL JSON
+
+**Dependencies:** Configuration (for default tick rate), Project Manager (for persistence), Asset Manager (for reference validation)
+
+**Public API:**
+```python
+class TimelineEngine:
+    def create(self) -> Timeline
+    def load(self) -> Timeline
+    def save(self, timeline: Timeline) -> None
+    def close(self) -> None
+    def validate(self) -> TimelineValidationResult
+    def to_aitl(self) -> dict
+    def from_aitl(cls, ctx: ProjectContext, aitl: dict) -> Timeline
+```
+
+**Data Models:**
+```python
+class RationalTime:    # tick-based time (value: int, rate: int)
+class TimeRange:       # start_time + duration (both RationalTime)
+class Scene:           # id, name, duration, tracks[], transitions[]
+class Track:           # id, kind, segments[], effects[]
+class VideoClip:       # asset_id, source_range, timeline_range, transform
+class ImageClip:       # asset_id, timeline_range, transform, camera_motion
+class CaptionSegment:  # text, timeline_range, words[], style
+class NarrationClip:   # asset_id, source_range, timeline_range, voice
+class MusicClip:       # asset_id, source_range, timeline_range, duck_groups
+class Gap:             # timeline_range (empty space, any track kind)
+class Transition:      # transition_type, duration, direction
+class Effect:          # effect_type, parameters, timeline_range
+```
+
+**Future Extensions:**
+- Plugin-defined segment types
+- Multi-timeline support per project
+- Timeline diff and versioning
+- Undo/redo editing history
+- Timeline templates (reusable structures)

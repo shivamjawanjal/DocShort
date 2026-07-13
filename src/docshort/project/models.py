@@ -70,7 +70,10 @@ class AssetEntry(BaseModel):
     @classmethod
     def _source_uri_scheme_must_be_known(cls, v: str | None) -> str | None:
         if v is not None:
-            allowed_schemes = {"local://", "pexels://", "unsplash://", "package://", "provider://"}
+            allowed_schemes = {
+                "local://", "remote://", "pexels://", "unsplash://",
+                "package://", "provider://", "generated://", "plugin://",
+            }
             if not any(v.startswith(scheme) for scheme in allowed_schemes):
                 raise ValueError(
                     f"Unknown URI scheme in '{v}'. "

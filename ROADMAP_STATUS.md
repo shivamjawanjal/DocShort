@@ -1,57 +1,59 @@
 # DocShort AI — Roadmap Status
 
-## Phase 1: Foundation (Sprints 1–2)
+**Last Updated:** 2026-07-13 (Sprint 2 Complete)
 
-| Component | Status | Notes |
-|---|---|---|
-| PRD | ✅ Complete | Approved |
-| OKF Framework | ✅ Complete | Architecture, conventions, registry, style guide |
-| AITL Specification | ✅ Complete | Spec, schema, examples, validation |
-| System Architecture | ✅ Complete | ARCHITECTURE.md + MODULES.md + DATA_FLOW.md + SYSTEM_LIFECYCLE.md + DEPENDENCY_GRAPH.md |
-| Repository Bootstrap | ✅ Complete | .gitignore, CI, workspaces, docs, templates |
+---
 
-## Phase 2: Python Pipeline (Sprints 3–5)
+## Phase 1: Foundation (Sprints 1–2) ✅ COMPLETE
 
-| Component | Status | Notes |
-|---|---|---|
-| CLI | ⬜️ Pending | TASK-007 |
-| Configuration | ⬜️ Pending | TASK-008 |
-| Project Manager | ⬜️ Pending | TASK-009 |
-| Workflow Engine | ⬜️ Pending | TASK-010 |
-| AITL Validator | ⬜️ Pending | TASK-011 |
-| Template Manager | ⬜️ Pending | TASK-012 |
-| Plugin Manager | ⬜️ Pending | TASK-013 |
+| Component | Status | Task | Notes |
+|---|---|---|---|
+| PRD | ✅ Complete | TASK-001 | Approved |
+| OKF Framework | ✅ Complete | TASK-002 | Architecture, conventions, registry, style guide |
+| AITL Specification | ✅ Complete | TASK-003 | Spec, schema, examples, validation |
+| System Architecture | ✅ Complete | TASK-004 | ARCHITECTURE.md + MODULES.md + DATA_FLOW.md + SYSTEM_LIFECYCLE.md + DEPENDENCY_GRAPH.md |
+| Repository Bootstrap | ✅ Complete | TASK-006 | .gitignore, CI, workspaces, docs, templates |
+| Configuration System | ✅ Complete | TASK-007 | 7 Pydantic models, 6-layer merge, 77 tests |
+| Logging Framework | ✅ Complete | TASK-008 | Structured logging, SUCCESS level, context propagation, 9 tests |
+| CLI Framework | ✅ Complete | TASK-009 | argparse CLI, `python -m docshort`, project/asset commands |
+| Project Manager | ✅ Complete | TASK-010 | Lifecycle, advisory locking, AITL-aware directory structure |
 
-## Phase 3: AI Services (Sprints 4–6)
+## Phase 2: Intelligence Pipeline (Sprints 3–4)
 
-| Component | Status | Notes |
-|---|---|---|
-| AI Director | ⬜️ Pending | TASK-014 |
-| Script Generator | ⬜️ Pending | TASK-015 |
-| Scene Planner | ⬜️ Pending | TASK-016 |
-| TTS / Narration | ⬜️ Pending | TASK-017 |
-| Asset Manager | ⬜️ Pending | TASK-018 |
-| Timeline Generator | ⬜️ Pending | TASK-019 |
+| Component | Status | Task | Notes |
+|---|---|---|---|
+| Asset Manager | ✅ Complete | TASK-011 | State machine, URI resolution, checksums, 184 tests |
+| Timeline Engine | 📋 In Specification | TASK-012 | Spec under CTO review |
+| AITL Validator | ⬜️ Pending | TASK-013 | No dependencies, can start Sprint 3 |
+| Cache System | ⬜️ Pending | TASK-014 | Depends on Configuration |
+| Plugin Manager | ⬜️ Pending | TASK-015 | Depends on Configuration, Logging |
+| Template Manager | ⬜️ Pending | TASK-016 | Depends on Configuration |
+| Workflow Engine | ⬜️ Pending | TASK-017 | Depends on AITL Validator, Plugin Manager |
+| AI Director | ⬜️ Pending | TASK-018 | Depends on Configuration, Cache |
+| Script Generator | ⬜️ Pending | TASK-019 | Depends on AI Director, AITL Validator |
+| Scene Planner | ⬜️ Pending | TASK-020 | Depends on AI Director, AITL Validator |
+| TTS / Narration | ⬜️ Pending | TASK-021 | Depends on AI Director |
+| Timeline Generator | ⬜️ Pending | TASK-022 | Depends on Timeline Engine, AITL Validator |
 
-## Phase 4: Rendering Engine (Sprints 5–8)
+## Phase 3: Rendering Engine (Sprints 5–7)
 
-| Component | Status | Notes |
-|---|---|---|
-| Renderer (Rust) | ⬜️ Pending | TASK-020 |
-| Motion Engine | ⬜️ Pending | TASK-021 |
-| Camera Engine | ⬜️ Pending | TASK-022 |
-| Effects Engine | ⬜️ Pending | TASK-023 |
-| Subtitle Engine | ⬜️ Pending | TASK-024 |
+| Component | Status | Task | Notes |
+|---|---|---|---|
+| Renderer (Rust) | ⬜️ Pending | TASK-023 | Depends on all Python pipeline modules |
+| Motion Engine | ⬜️ Pending | TASK-024 | Pure Rust, no Python dependencies |
+| Camera Engine | ⬜️ Pending | TASK-025 | Pure Rust |
+| Effects Engine | ⬜️ Pending | TASK-026 | Pure Rust |
+| Subtitle Engine | ⬜️ Pending | TASK-027 | Pure Rust |
 
-## Phase 5: Media Backend (Sprints 6–8)
+## Phase 4: Media Backend (Sprints 7–8)
 
-| Component | Status | Notes |
-|---|---|---|
-| Audio Engine (C++) | ⬜️ Pending | TASK-025 |
-| FFmpeg Engine (C++) | ⬜️ Pending | TASK-026 |
-| Exporter | ⬜️ Pending | TASK-027 |
+| Component | Status | Task | Notes |
+|---|---|---|---|
+| Audio Engine (C++) | ⬜️ Pending | TASK-028 | FFmpeg libs required |
+| FFmpeg Engine (C++) | ⬜️ Pending | TASK-029 | FFmpeg libs required |
+| Exporter | ⬜️ Pending | TASK-030 | Depends on Audio, FFmpeg engines |
 
-## Phase 6: Integration & Polish (Sprints 8–9)
+## Phase 5: Integration & Polish (Sprints 8–9)
 
 | Component | Status |
 |---|---|
@@ -60,6 +62,8 @@
 | CLI Polish | ⬜️ Pending |
 | Performance Optimization | ⬜️ Pending |
 
+---
+
 ## v1.0 Release Criteria
 
 - [ ] End-to-end pipeline produces 30s documentary MP4
@@ -67,6 +71,20 @@
 - [ ] Narration with word-level caption highlighting
 - [ ] Ken Burns motion on still images
 - [ ] Music ducking during narration
-- [ ] CLI: `docushort generate --topic "X" --duration 120`
+- [ ] CLI: `docshort generate --topic "X" --duration 120`
 - [ ] AITL validation is enforced at every stage
 - [ ] Plugin system functional with at least one example plugin
+
+---
+
+## Sprint Progression
+
+| Sprint | Goal | Status |
+|---|---|---|
+| Sprint 1 | Specifications & Architecture | ✅ Complete |
+| Sprint 2 | Foundation Modules | ✅ Complete |
+| Sprint 3 | Intelligence Pipeline Core | 🟡 Starting |
+| Sprint 4 | AI Services | ⬜️ Planned |
+| Sprint 5 | Rendering Foundation | ⬜️ Planned |
+| Sprint 6–7 | Media Backend | ⬜️ Planned |
+| Sprint 8–9 | Integration & Polish | ⬜️ Planned |

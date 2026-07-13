@@ -77,6 +77,39 @@ class AssetConfig(BaseModel):
     fallback_to_sd: bool = Field(
         default=True, description="Fall back to SD generation when stock returns nothing"
     )
+    # ── TASK-011B: Asset Manager fields ────────────────────────────────
+    supported_mime_types: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Whitelist of acceptable MIME types for registration. "
+            "Empty list means all known types are accepted."
+        ),
+    )
+    dedup_mode: str = Field(
+        default="warn",
+        description="Behavior on duplicate content hash detection: reject, warn, or reference",
+    )
+    max_file_size_mb: int = Field(
+        default=500,
+        ge=1,
+        le=10240,
+        description="Maximum file size in megabytes for allowed imports",
+    )
+    strict_mime_check: bool = Field(
+        default=True,
+        description=(
+            "When True, unknown extensions are rejected; "
+            "when False, classified as OTHER with a warning"
+        ),
+    )
+
+    @field_validator("dedup_mode")
+    @classmethod
+    def _dedup_mode_must_be_valid(cls, v: str) -> str:
+        allowed = {"reject", "warn", "reference"}
+        if v not in allowed:
+            raise ValueError(f"Invalid dedup_mode '{v}'. Allowed: {', '.join(sorted(allowed))}")
+        return v
 
 
 class RenderConfig(BaseModel):

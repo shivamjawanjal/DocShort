@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.0] — 2026-07-13
+
+### Added — Asset Manager Implementation (TASK-011B)
+
+- **Asset Types & Models** (`src/docshort/assets/types.py`) — `AssetType`, `AssetStatus`, `OwnerType` enums; MIME/extension mappings; `ResolverProtocol`; state transition table
+- **Asset Dataclass** (`src/docshort/assets/models.py`) — Immutable + mutable field separation; `to_dict()`/`from_dict()` serialization; 12-field constructor
+- **Asset Exceptions** (`src/docshort/assets/exceptions.py`) — 12 exception classes: `AssetError` → `ProjectError`; covers validation, security, duplicate, state, not-found, checksum, type, size, URI, import, export, registry errors
+- **Checksum Verification** (`src/docshort/assets/checksum.py`) — SHA-256 computation, verification, content hashing
+- **Asset Validation** (`src/docshort/assets/validator.py`) — URI validation (6 schemes), MIME type validation, filename security, path traversal prevention
+- **URI Resolution** (`src/docshort/assets/resolver.py`) — `ResolverRegistry` with typed resolvers; `LocalResolver` (path safety), `RemoteResolver` (HTTPS-only)
+- **Asset Discovery** (`src/docshort/assets/discovery.py`) — Unregistered file discovery, classification, asset info preparation
+- **Asset Registry** (`src/docshort/assets/registry.py`) — `asset_index.json` CRUD with atomic save, write-through persistence, deduplication
+- **Asset Manager** (`src/docshort/assets/manager.py`) — Full lifecycle API: import, export, list, find, validate, remove, discover; state machine enforcement; close hook; ~1030 lines
+- **Asset Tests** (`src/tests/test_assets.py`) — 146 unit tests covering all 10 modules: types, models, exceptions, checksum, validator, resolver, discovery, registry, manager, end-to-end
+
+### Added — Asset Manager Integration (TASK-011C)
+
+- **CLI Asset Commands** (`src/docshort/cli/commands/asset.py`) — 7 commands: `import`, `list`, `info`, `validate`, `export`, `remove`, `discover`; JSON + human-readable output; `_get_asset_manager()` helper
+- **CLI Wiring** (`src/docshort/cli/app.py`) — Asset subparser with 7 subcommands; `_dispatch_asset()` function; updated docstring and imports
+- **Integration Tests** (`src/tests/test_asset_integration.py`) — 38 tests across 8 classes: full lifecycle, ProjectManager integration, ConfigManager integration, CLI integration, error handling, state machine, checksum verification, serialization
+
+### Added — Configuration Extensions (TASK-011A)
+
+- **AssetConfig Extensions** (`src/docshort/config/models.py`) — 4 new fields: `supported_mime_types`, `dedup_mode`, `max_file_size_mb`, `strict_mime_check`; validator for `dedup_mode` enum
+- **Source URI Schemes** (`src/docshort/project/models.py`) — Extended `source_uri` allowed schemes to include all AITL URI types
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to reflect Sprint 2 completion (v0.3.0)
+- `ROADMAP_STATUS.md` — Updated all phase statuses; Phase 1 marked complete
+- `TASK_QUEUE.md` — Rebuilt with accurate task dependencies, sprint assignments, completion status
+- `COMPLETED_TASKS.md` — Added all Sprint 2 tasks (TASK-007 through TASK-011C)
+- `SPRINTS.md` — Added Sprint 2 summary; Sprint 3 planned
+- `CHANGELOG.md` — This entry
+
+---
+
 ## [0.2.0] — 2026-07-12
 
 ### Added
@@ -20,7 +57,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `environment.py` — DOCSHORT__ prefixed env var reading with type coercion (int, bool, list)
   - `manager.py` — ConfigManager with 6-layer precedence (defaults → user → project → env → CLI → runtime)
 - **Configuration Tests** — 55 test cases covering models, loading, merging, validation, environment overrides, precedence, edge cases, error messages
-- **Configuration Models** — All validation rules match spec: fps ∈ {24,25,30,48,50,60}, resolution even, tone ∈ allowed set, quality ∈ allowed set, codec ∈ allowed set, duration 15–3600s, etc.
 
 ### Fixed
 
@@ -37,14 +73,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MODULES.md` — Rewritten Configuration module spec with complete public API, exception hierarchy, loading examples
 - `engineering/DEV_SETUP.md` — Added config verification step to setup workflow
 - **Engineering Task Management System** — New `tasks/` directory with:
-
   - `TEMPLATE.md` — 30-section engineering specification template
   - `README.md` — Task lifecycle, status definitions, sprint organization, review workflow
   - `Sprint-1/` — Placeholder specs for TASK-007 through TASK-013
   - `Sprint-2/`, `Backlog/`, `Archive/` — Sprint and archive directories
 - `PROJECT_MANIFEST.md` — Updated to reflect Sprint 1 task table and tasks structure
 - `engineering/CONTRIBUTING.md` — Added task specification workflow section
-- `README.md` — Added tasks/ to repository structure diagram and references
 
 ---
 
