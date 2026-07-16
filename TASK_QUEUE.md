@@ -1,14 +1,15 @@
 # DocShort AI — Task Queue
 
-**Last Updated:** 2026-07-13 (Sprint 2 Complete)
+**Last Updated:** 2026-07-14 (TASK-013 Approved)
 
 ---
 
-## Active
+## completed
 
 | ID | Task | Module | Assignee | Status |
 |---|---|---|---|---|
-| TASK-012 | Timeline Engine Specification | Timeline | Platform Engineer | **REVIEW** (CTO Architecture Review) |
+| TASK-012 | Timeline Engine Specification | Timeline | Platform Engineer | **APPROVED** (CTO Architecture Review) |
+| TASK-013 | Timeline Generator Specification | Timeline | Platform Engineer | **APPROVED** (CTO Architecture Review) |
 
 ---
 
@@ -16,7 +17,7 @@
 
 | ID | Task | Module | Dependencies | Est. Effort | Status |
 |---|---|---|---|---|---|
-| TASK-013 | AITL Validator | Validate | None | 2d | PLANNED |
+| TASK-013B | Timeline Generator Implementation | Timeline | TASK-013 | 3d | PLANNED |
 | TASK-014 | Cache System | Cache | TASK-007 | 2d | PLANNED |
 | TASK-015 | Plugin Manager | Plugins | TASK-007, TASK-008 | 2d | PLANNED |
 | TASK-016 | Template Manager | Templates | TASK-007 | 1d | PLANNED |
@@ -25,12 +26,11 @@
 
 | ID | Task | Module | Dependencies | Est. Effort | Status |
 |---|---|---|---|---|---|
-| TASK-017 | Workflow Engine | Workflow | TASK-013, TASK-015 | 3d | PLANNED |
+| TASK-017 | Workflow Engine | Workflow | TASK-013B, TASK-015 | 3d | PLANNED |
 | TASK-018 | AI Director | Director | TASK-007, TASK-014 | 2d | PLANNED |
-| TASK-019 | Script Generator | Script | TASK-018, TASK-013 | 2d | PLANNED |
-| TASK-020 | Scene Planner | Planner | TASK-018, TASK-013 | 2d | PLANNED |
+| TASK-019 | Script Generator | Script | TASK-018, TASK-013B | 2d | PLANNED |
+| TASK-020 | Scene Planner | Planner | TASK-018, TASK-013B | 2d | PLANNED |
 | TASK-021 | TTS / Narration | TTS | TASK-018 | 2d | PLANNED |
-| TASK-022 | Timeline Generator | Timeline | TASK-012, TASK-013 | 2d | PLANNED |
 
 ## Future Sprints (Unsorted)
 

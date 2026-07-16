@@ -7,7 +7,7 @@ description: >
   Ensures deterministic serialization, schema compatibility, and full compliance
   with the approved AITL specification. Never redesigns AITL architecture
   without Platform CTO approval.
-mode: subagent
+mode: primary
 
 permission:
   read: allow

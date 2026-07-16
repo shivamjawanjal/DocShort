@@ -35,6 +35,7 @@ class ProjectContext:
         self._closed: bool = False
         self._dirty: bool = False
         self._hooks_close: list[tuple[str, Any]] = []
+        self._timeline_engine: Any | None = None
 
     # ── Public read-only properties ──────────────────────────────────────
 
@@ -57,6 +58,21 @@ class ProjectContext:
     def closed(self) -> bool:
         """``True`` if this context has been closed."""
         return self._closed
+
+    @property
+    def timeline_engine(self) -> Any | None:
+        """The ``TimelineEngine`` associated with this project, or ``None``."""
+        return self._timeline_engine
+
+    @timeline_engine.setter
+    def timeline_engine(self, engine: Any | None) -> None:
+        """Set the ``TimelineEngine`` associated with this project."""
+        self._timeline_engine = engine
+
+    @property
+    def timeline_path(self) -> Path:
+        """Return the absolute path to the timeline JSON file."""
+        return self._project_root / "timeline" / "timeline.json"
 
     # ── Lifecycle methods ────────────────────────────────────────────────
 

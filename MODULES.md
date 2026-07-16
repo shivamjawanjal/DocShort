@@ -480,42 +480,50 @@ def _compute_checksum(self, path: Path) -> str
 **Language:** Python  
 **Layer:** Intelligence  
 
-**Purpose:** Assemble the complete, final AITL document ready for rendering.
+**Purpose:** Deterministic timeline assembly from structured planning data.
 
 **Responsibilities:**
-- Merge all stage outputs into a single AITL document
-- Build complete scene → track → segment hierarchy
-- Assign clip transforms, camera motion, and captions
-- Configure audio tracks (narration, music, ducking)
-- Set render configuration
-- Validate final AITL
+- Transform planning data into Timeline Engine objects
+- Assemble scenes, tracks, and segments
+- Calculate timeline timing using RationalTime arithmetic
+- Insert transitions
+- Validate generated timelines
+- Produce generation reports and previews
 
-**Inputs:** AITL with scenes + assets + narration + music + captions
+**Inputs:** ProjectPlan, StoryPlan (frozen dataclasses)
 
-**Outputs:** Complete AITL document (validated, ready for renderer)
+**Outputs:** GenerationResult (Timeline + report + validation)
 
-**Dependencies:** AITL Validator, Configuration
+**Dependencies:** Timeline Engine, Asset Manager, Configuration, Logging
 
 **Public API:**
 ```python
 class TimelineGenerator:
-    def compose(self, aitl: dict) -> dict
+    def __init__(self, asset_manager: AssetManager, config: Config) -> None: ...
+    def generate(self, project_plan: ProjectPlan, story_plan: StoryPlan) -> GenerationResult: ...
+    def validate_plan(self, project_plan: ProjectPlan, story_plan: StoryPlan) -> PlanningValidationResult: ...
+    def estimate_duration(self, project_plan: ProjectPlan, story_plan: StoryPlan) -> RationalTime: ...
+    def preview(self, project_plan: ProjectPlan, story_plan: StoryPlan) -> TimelinePreview: ...
+    def generate_report(self, project_plan: ProjectPlan, story_plan: StoryPlan, result: GenerationResult) -> GenerationReport: ...
 ```
 
-**Internal API:**
+**Internal Components:**
 ```python
-def _build_video_tracks(self, scenes: list) -> list
-def _build_audio_tracks(self, scenes: list, narration_assets: dict, music_assets: dict) -> list
-def _assign_transforms(self, clips: list) -> list
-def _assign_camera_motion(self, clips: list) -> list
-def _assign_captions(self, scenes: list, word_timings: dict) -> list
-def _set_render_config(self, config: Config) -> dict
+PlanningValidator    # Pre-generation validation (PG-001 to PG-014)
+SceneAssembler       # Scene construction from ScenePlan
+TrackAllocator       # Track allocation (video, audio, caption, effects); multi-effect types: drop-shadow, glow, color-grade, blur, chroma-key
+SegmentFactory       # Segment creation (11 segment types); round-robin effect distribution
+TimingCalculator     # RationalTime-based timing computation
+TransitionPlanner    # Transition construction (16 AITL types)
+TimelineBuilder      # Assembly orchestration (10-step pipeline)
+ValidationAdapter    # Delegates to TimelineEngine.validate(mode="structural")
+GenerationReporter   # Report and preview generation
 ```
 
 **Future Extensions:**
-- Layer-based editing (reorder tracks without regenerating)
-- Partial renders (render only selected scenes)
-- Preview-quality fast renders
+- Incremental timeline generation
+- Parallel scene generation
+- Plugin-based planning adapters
 
 ---
 

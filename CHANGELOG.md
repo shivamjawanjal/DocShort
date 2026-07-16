@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.5.0] — 2026-07-16
+
+### Added — Timeline Generator Production Readiness (TASK-013B Milestone 12C)
+
+- **End-to-End Integration Tests** (`src/tests/test_integration_pipeline.py`) — 48 tests covering full pipeline: minimal project, single/multi-scene, narration, subtitles, captions, transitions, multiple EFFECT tracks, unicode, empty optional fields, large project (100 scenes), serialization roundtrip, serialization stability, public API stability, determinism, architecture compliance
+- **Error Propagation Tests** (`src/tests/test_error_cases.py`) — 47 tests covering exception hierarchy, `__init__` errors, `generate()` errors, `validate_plan()` never-raises guarantee, `TimelineBuilder` errors, `ValidationAdapter` errors, exception chaining, planning validator rules, `GenerationReporter` errors
+- **Performance Benchmarks** (`src/tests/test_performance.py`) — 10 tests covering 10/50/100/500 scenes, complex scenes, multiple shots, linear scaling validation, memory usage boundedness, no-randomness verification
+
+### Added — Multi-Effect Track Support (TASK-013B Milestone 12B)
+
+- **Multi-Effect Track Tests** (`src/tests/test_multi_effect_verification.py`) — 66 tests verifying multiple `EFFECT` track types (drop-shadow, glow, color-grade, blur, chroma-key), round-robin distribution, overlap prevention, performance characteristics, edge cases
+- **Track Allocation** (`src/docshort/timeline_generator/track_allocator.py`) — Modified to handle multiple `EFFECT` track types with round-robin distribution across `drop-shadow`, `glow`, `color-grade`, `blur`, `chroma-key`
+- **Segment Factory** (`src/docshort/timeline_generator/segment_factory.py`) — Modified to assign effect segments to correct tracks using round-robin
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.5.0; Timeline Generator marked production-ready; stats updated (105 source files, 2,244+ tests)
+- `ROADMAP_STATUS.md` — Timeline Generator marked complete; Sprint 3 marked complete; Phase 2 updated
+- `CHANGELOG.md` — This entry
+
+### Added — Timeline Generator Specification (TASK-013)
+
+- **Timeline Generator Specification** (`TASK-013_TIMELINE_GENERATOR.md`) — 37-section specification, v2.0, approved by CTO Architecture Review
+- **Architecture Discovery** (`TASK-013_ARCHITECTURE_DISCOVERY.md`) — Initial architecture analysis and placement decisions
+
+### Changed
+
+- `TASK_QUEUE.md` — Updated TASK-013 from "AITL Validator" to "Timeline Generator"; added TASK-013B; removed TASK-022 (merged into TASK-013)
+- `CURRENT_STATE.md` — Updated to v0.4.0; Sprint 3 status; TASK-012 and TASK-013 marked complete
+- `CHANGELOG.md` — This entry
+
+---
+
 ## [0.3.0] — 2026-07-13
 
 ### Added — Asset Manager Implementation (TASK-011B)
@@ -57,6 +90,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `environment.py` — DOCSHORT__ prefixed env var reading with type coercion (int, bool, list)
   - `manager.py` — ConfigManager with 6-layer precedence (defaults → user → project → env → CLI → runtime)
 - **Configuration Tests** — 55 test cases covering models, loading, merging, validation, environment overrides, precedence, edge cases, error messages
+- Timeline Engine
+- Timeline Validation
+- Timeline Serialization
+- Timeline Events
+- Timeline Editing API
+- Platform Integration
 
 ### Fixed
 
@@ -66,7 +105,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **FFI Contract & Threading (P1):** Specified compile-time static linking (.a/.lib) of C++ components into the Rust binary, along with reentrancy, lifetimes, thread safety (under Rayon), and explicit integer error codes.
 - **Checkpoint/Resume (P2):** Documented cascading invalidation rules (mtime and config checks) and parallel stage execution deep merge protocol.
 - **Asset Portability (P1):** Replaced hardcoded `file://` assumptions with extensible URI resolution schema (`local://`, `remote://`, `package://`, `provider://`).
-
+- Timeline validation issues
+- CLI integration
 ### Changed
 
 - `README.md` — Updated project status table (Configuration System: Complete)
@@ -79,7 +119,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Sprint-2/`, `Backlog/`, `Archive/` — Sprint and archive directories
 - `PROJECT_MANIFEST.md` — Updated to reflect Sprint 1 task table and tasks structure
 - `engineering/CONTRIBUTING.md` — Added task specification workflow section
-
+- `Project lifecycle`
+- `Module dependency graph`
 ---
 
 ## [0.1.0] — 2026-07-12

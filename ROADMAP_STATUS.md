@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-13 (Sprint 2 Complete)
+**Last Updated:** 2026-07-16 (Sprint 3 — Milestone 12C Complete)
 
 ---
 
@@ -23,17 +23,17 @@
 | Component | Status | Task | Notes |
 |---|---|---|---|
 | Asset Manager | ✅ Complete | TASK-011 | State machine, URI resolution, checksums, 184 tests |
-| Timeline Engine | 📋 In Specification | TASK-012 | Spec under CTO review |
+| Timeline Engine | ✅ Complete | TASK-012 | Specification + implementation complete |
+| Timeline Generator | ✅ Complete | TASK-013/013B | 14 source modules, 316+ tests, production-ready (Milestones 12A/12B/12C) |
 | AITL Validator | ⬜️ Pending | TASK-013 | No dependencies, can start Sprint 3 |
 | Cache System | ⬜️ Pending | TASK-014 | Depends on Configuration |
 | Plugin Manager | ⬜️ Pending | TASK-015 | Depends on Configuration, Logging |
 | Template Manager | ⬜️ Pending | TASK-016 | Depends on Configuration |
-| Workflow Engine | ⬜️ Pending | TASK-017 | Depends on AITL Validator, Plugin Manager |
+| Workflow Engine | ⬜️ Pending | TASK-017 | Depends on Timeline Generator, Plugin Manager |
 | AI Director | ⬜️ Pending | TASK-018 | Depends on Configuration, Cache |
-| Script Generator | ⬜️ Pending | TASK-019 | Depends on AI Director, AITL Validator |
-| Scene Planner | ⬜️ Pending | TASK-020 | Depends on AI Director, AITL Validator |
+| Script Generator | ⬜️ Pending | TASK-019 | Depends on AI Director, Timeline Generator |
+| Scene Planner | ⬜️ Pending | TASK-020 | Depends on AI Director, Timeline Generator |
 | TTS / Narration | ⬜️ Pending | TASK-021 | Depends on AI Director |
-| Timeline Generator | ⬜️ Pending | TASK-022 | Depends on Timeline Engine, AITL Validator |
 
 ## Phase 3: Rendering Engine (Sprints 5–7)
 
@@ -57,7 +57,7 @@
 
 | Component | Status |
 |---|---|
-| Integration Tests | ⬜️ Pending |
+| Integration Tests | ✅ Partial (Timeline Generator: 48 integration tests) |
 | Golden-file Render Tests | ⬜️ Pending |
 | CLI Polish | ⬜️ Pending |
 | Performance Optimization | ⬜️ Pending |
@@ -83,8 +83,8 @@
 |---|---|---|
 | Sprint 1 | Specifications & Architecture | ✅ Complete |
 | Sprint 2 | Foundation Modules | ✅ Complete |
-| Sprint 3 | Intelligence Pipeline Core | 🟡 Starting |
-| Sprint 4 | AI Services | ⬜️ Planned |
+| Sprint 3 | Timeline Engine + Generator (Production-Ready) | ✅ Complete |
+| Sprint 4 | AI Services (Director, Script, Scene Planner, TTS) | ⬜️ Planned |
 | Sprint 5 | Rendering Foundation | ⬜️ Planned |
 | Sprint 6–7 | Media Backend | ⬜️ Planned |
 | Sprint 8–9 | Integration & Polish | ⬜️ Planned |

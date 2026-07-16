@@ -35,6 +35,8 @@ from docshort.project.models import (
 )
 from docshort.project.upgrade import get_latest_schema_version, run_migrations
 from docshort.project.validator import ValidationReport, validate_project
+from docshort.timeline.engine import TimelineEngine
+from docshort.timeline.exceptions import TimelineError
 
 logger = logging.getLogger("docshort.project.manager")
 
@@ -137,7 +139,18 @@ class ProjectManager:
             resolved,
         )
 
-        return ProjectContext(resolved, metadata)
+        ctx = ProjectContext(resolved, metadata)
+
+        # Create and wire the TimelineEngine
+        engine = TimelineEngine(ctx)
+        engine.create_timeline()
+        engine.save(ctx.timeline_path, validate_before_save=False)
+        ctx.timeline_engine = engine
+
+        # Register close hook to save and close the timeline
+        ctx.register_close_hook("timeline_engine", _close_timeline_hook)
+
+        return ctx
 
     def open_project(self, path: Path, strict: bool = False) -> ProjectContext:
         """Load an existing project workspace.
@@ -219,6 +232,24 @@ class ProjectManager:
                     actual_hash="; ".join(errors),
                 )
 
+        # Load the TimelineEngine if a timeline file exists
+        tl_path = context.timeline_path
+        engine = TimelineEngine(context)
+        if tl_path.exists():
+            try:
+                engine.load(tl_path)
+            except TimelineError as exc:
+                logger.warning("Timeline load failed: %s — creating empty", exc)
+                engine.create_timeline()
+                engine.save(tl_path, validate_before_save=False)
+        else:
+            engine.create_timeline()
+            engine.save(tl_path, validate_before_save=False)
+        context.timeline_engine = engine
+
+        # Register close hook to save and close the timeline
+        context.register_close_hook("timeline_engine", _close_timeline_hook)
+
         return context
 
     def save_project(self, context: ProjectContext) -> None:
@@ -237,6 +268,14 @@ class ProjectManager:
 
         """
         context._assert_not_closed()
+
+        # Save the TimelineEngine if one is attached
+        engine = context.timeline_engine
+        if engine is not None:
+            try:
+                engine.save(context.timeline_path)
+            except TimelineError as exc:
+                logger.warning("Timeline save failed: %s", exc)
 
         resolved = context.project_root.resolve(strict=False)
         timestamp = _now_utc_iso()
@@ -553,3 +592,17 @@ def _format_validation_errors(report: ValidationReport) -> list[str]:
 def _cleanup_orphaned_tmp(root: Path) -> None:
     tmp = root / "project.yaml.tmp"
     tmp.unlink(missing_ok=True)
+
+
+def _close_timeline_hook(context: ProjectContext) -> None:
+    """Close hook: save and release the TimelineEngine resources."""
+    engine = context.timeline_engine
+    if engine is None:
+        return
+    try:
+        engine.save(context.timeline_path)
+    except TimelineError as exc:
+        logger.warning("Timeline save during close failed: %s", exc)
+    engine.close()
+    context.timeline_engine = None
+    logger.debug("TimelineEngine closed for project '%s'", context.metadata.name)

@@ -188,10 +188,34 @@ DocShort/
 │   │   │   │   ├── unsplash.py
 │   │   │   │   └── stable_diffusion.py
 │   │   │   └── cache.py
-│   │   ├── timeline/                 ← Timeline Generator
+│   │   ├── timeline/                 ← Timeline Engine (TASK-012)
 │   │   │   ├── __init__.py
-│   │   │   ├── builder.py
-│   │   │   └── composer.py
+│   │   │   ├── time.py
+│   │   │   ├── models.py
+│   │   │   ├── segment.py
+│   │   │   ├── track.py
+│   │   │   ├── scene.py
+│   │   │   ├── timeline.py
+│   │   │   ├── validator.py
+│   │   │   ├── serializer.py
+│   │   │   ├── transaction.py
+│   │   │   ├── events.py
+│   │   │   └── engine.py
+│   │   ├── timeline_generator/       ← Timeline Generator (TASK-013)
+│   │   │   ├── __init__.py
+│   │   │   ├── generator.py
+│   │   │   ├── planning_models.py
+│   │   │   ├── output_models.py
+│   │   │   ├── exceptions.py
+│   │   │   ├── planning_validator.py
+│   │   │   ├── scene_assembler.py
+│   │   │   ├── track_allocator.py
+│   │   │   ├── segment_factory.py
+│   │   │   ├── timing_calculator.py
+│   │   │   ├── transition_planner.py
+│   │   │   ├── timeline_builder.py
+│   │   │   ├── validation_adapter.py
+│   │   │   └── generation_reporter.py
 │   │   ├── validate/                 ← AITL Validator
 │   │   │   ├── __init__.py
 │   │   │   ├── validator.py

@@ -585,3 +585,53 @@ TASK-012 R2 specification approved with conditions. All conditions satisfied. Re
 
 ## Next Task
 TASK-012B — Timeline Engine Implementation
+
+TASK-012 officially completed.
+
+Platform Architecture Review:
+Approved
+
+Platform CTO:
+Approved
+
+Released as platform module.
+
+---
+
+# Session 018
+
+**Date:** 2026-07-14
+
+## Sprint
+Sprint 3
+
+## Goal
+TASK-013 — Timeline Generator Specification Review & Approval
+
+## Completed
+- Platform Architecture Review completed for TASK-013 Timeline Generator
+- Architecture Review result: 🟡 Approved with Conditions (8 blocking conditions C1–C8)
+- All 8 conditions resolved in Revision 2 (v2.0)
+- CTO Architecture Review completed — Result: ✅ APPROVED
+- 6 minor observational findings (M1–M6) — none blocking
+- Updated TASK_QUEUE.md: TASK-013 renamed from "AITL Validator" to "Timeline Generator"
+- Updated CURRENT_STATE.md: v0.4.0, Sprint 3 status
+- Updated CHANGELOG.md: v0.4.0 entry
+- Created TASK-013B Implementation Plan (20 sections, 9 milestones)
+- Updated MODULES.md §9: New 6-method API, correct dependencies
+- Updated DEPENDENCY_GRAPH.md: Timeline Generator dependencies corrected
+- Updated ARCHITECTURE.md §3: Added timeline_generator/ package layout
+
+## Decisions
+- TASK-013 is Timeline Generator (not AITL Validator as previously planned)
+- TASK-013B Implementation Plan created with 9 milestones
+- Timeline Generator depends on Timeline Engine, Asset Manager, Config, Logging
+- ValidationAdapter uses STRUCTURAL mode (reasoned in spec)
+- Deterministic ID generation strategy to be resolved during implementation
+- OQ-003 resolved: Generator emits generation-level events; TE emits object-level events
+
+## Current Status
+TASK-013 specification approved. TASK-013B Implementation Plan created.
+
+## Next Task
+Begin TASK-013B Implementation — Milestone 1 (Planning Models & Exceptions)

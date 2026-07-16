@@ -8,7 +8,9 @@ description: >
 mode: subagent
 
 permission:
+  read: allow
   edit: deny
+  bash: allow
 ---
 
 # QA Reviewer

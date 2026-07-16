@@ -10,6 +10,10 @@ description: >
   and engineering knowledge.
 mode: subagent
 
+permission:
+  read: allow
+  edit: allow
+  bash: deny
 ---
 
 # Documentation Manager

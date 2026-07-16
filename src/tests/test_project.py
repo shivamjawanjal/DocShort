@@ -384,9 +384,11 @@ class TestProjectContext:
 
     def test_close_hooks(self, created_project: ProjectContext) -> None:
         calls: list[str] = []
+        # Note: create_project already registers a 'timeline_engine' hook
+        hook_count_before = len(created_project.close_hooks)
         created_project.register_close_hook("test_hook", lambda ctx: calls.append("called"))
-        assert len(created_project.close_hooks) == 1
-        assert created_project.close_hooks[0][0] == "test_hook"
+        assert len(created_project.close_hooks) == hook_count_before + 1
+        assert created_project.close_hooks[-1][0] == "test_hook"
 
     def test_to_dict(self, created_project: ProjectContext) -> None:
         d = created_project.to_dict()

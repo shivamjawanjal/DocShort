@@ -10,6 +10,10 @@ Usage:
     docshort asset export <id> <dest> [--path <dir>] [--json]
     docshort asset remove <id> [--path <dir>] [--delete-file] [--json]
     docshort asset discover [--path <dir>] [--auto-register] [--json]
+    docshort timeline info [--path <dir>] [--json]
+    docshort timeline validate [--path <dir>] [--json]
+    docshort timeline export [--path <dir>] [--json]
+    docshort timeline stats [--path <dir>] [--json]
     docshort doctor [--path <dir>] [--strict] [--json]
     docshort version
 """
@@ -32,6 +36,18 @@ from docshort.cli.commands.asset import (
     cmd_info as cmd_asset_info,
 )
 from docshort.cli.commands.project import cmd_doctor, cmd_info, cmd_init
+from docshort.cli.commands.timeline import (
+    cmd_export as cmd_timeline_export,
+)
+from docshort.cli.commands.timeline import (
+    cmd_info as cmd_timeline_info,
+)
+from docshort.cli.commands.timeline import (
+    cmd_stats as cmd_timeline_stats,
+)
+from docshort.cli.commands.timeline import (
+    cmd_validate as cmd_timeline_validate,
+)
 from docshort.config.manager import ConfigManager
 from docshort.logging.manager import setup_logging
 
@@ -118,6 +134,26 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     discover_cmd.add_argument("--json", action="store_true", help="Output in JSON format")
 
+    # timeline
+    timeline_parser = sub.add_parser("timeline", help="Timeline operations")
+    timeline_sub = timeline_parser.add_subparsers(dest="subcommand", required=True)
+
+    tl_info = timeline_sub.add_parser("info", help="Show timeline metadata summary")
+    tl_info.add_argument("--path", help="Project root directory (default: cwd)")
+    tl_info.add_argument("--json", action="store_true", help="Output in JSON format")
+
+    tl_validate = timeline_sub.add_parser("validate", help="Validate timeline structure")
+    tl_validate.add_argument("--path", help="Project root directory (default: cwd)")
+    tl_validate.add_argument("--json", action="store_true", help="Output in JSON format")
+
+    tl_export = timeline_sub.add_parser("export", help="Export timeline as AITL JSON")
+    tl_export.add_argument("--path", help="Project root directory (default: cwd)")
+    tl_export.add_argument("--json", action="store_true", help="Output in JSON format")
+
+    tl_stats = timeline_sub.add_parser("stats", help="Show timeline statistics")
+    tl_stats.add_argument("--path", help="Project root directory (default: cwd)")
+    tl_stats.add_argument("--json", action="store_true", help="Output in JSON format")
+
     # doctor
     doctor_parser = sub.add_parser("doctor", help="Validate project structural integrity")
     doctor_parser.add_argument("--path", help="Project root directory (default: cwd)")
@@ -151,6 +187,9 @@ def main() -> int:
 
     if args.command == "asset":
         return _dispatch_asset(args)
+
+    if args.command == "timeline":
+        return _dispatch_timeline(args)
 
     if args.command == "doctor":
         return cmd_doctor(path=args.path, strict=args.strict, json_output=args.json)
@@ -207,6 +246,34 @@ def _dispatch_asset(args: argparse.Namespace) -> int:
         return cmd_discover(
             path=args.path,
             auto_register=args.auto_register,
+            json_output=args.json,
+        )
+
+    return ERROR
+
+
+def _dispatch_timeline(args: argparse.Namespace) -> int:
+    """Route timeline subcommands to the appropriate function."""
+    sub = args.subcommand
+
+    if sub == "info":
+        return cmd_timeline_info(
+            path=args.path,
+            json_output=args.json,
+        )
+    if sub == "validate":
+        return cmd_timeline_validate(
+            path=args.path,
+            json_output=args.json,
+        )
+    if sub == "export":
+        return cmd_timeline_export(
+            path=args.path,
+            json_output=args.json,
+        )
+    if sub == "stats":
+        return cmd_timeline_stats(
+            path=args.path,
             json_output=args.json,
         )
 

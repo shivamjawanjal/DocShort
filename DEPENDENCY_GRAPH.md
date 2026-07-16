@@ -1,7 +1,7 @@
 # DocShort AI — Dependency Graph
 
-**Version 1.0**
-**Date:** 2026-07-12
+**Version 1.1**
+**Date:** 2026-07-14
 
 ---
 
@@ -19,112 +19,111 @@ A ⇢ B       = Plugin hook (A fires hook that B may handle)
 ## 2. Complete Dependency Graph
 
 ```
-                                                    ┌────────────┐
-                                                    │   Config   │
-                                                    │  (Python)  │
-                                                    └─────┬──────┘
-                                                          │
-            ┌─────────────────────────────────────────────┼──────────────────────────────┐
-            │                                             │                              │
-            ▼                                             ▼                              ▼
-     ┌──────────┐                                  ┌────────────┐               ┌──────────────┐
-     │   CLI    │                                  │   Cache    │               │   Logging    │
-     │ (Python) │                                  │  (Python)  │               │  (Python)    │
-     └────┬─────┘                                  └────────────┘               └──────────────┘
-          │                                                                             ▲
-          ▼                                                                             │
-     ┌────────────┐                                                              ┌───────────┐
-     │  Project   │                                                              │  Plugin   │
-     │  Manager   │                                                              │  Manager  │
-     │  (Python)  │                                                              │  (Python) │
-     └─────┬──────┘                                                              └─────┬─────┘
-           │                                                                            │
-           ▼                                                                            ▼
-     ┌────────────────┐                                                         ┌──────────────┐
-     │  Workflow      │────────────────────────────────────────────────────────►│   AITL       │
-     │  Engine        │                                                         │   Validator  │
-     │  (Python)      │                                                         │  (Python)    │
-     └─────┬──────────┘                                                         └──────────────┘
-           │                                                                           ▲
-           │                                                                           │
-           │                              ┌────────────────────────────────────────────┘
-           │                              │
-           ▼                              ▼
-     ┌─────────────┐              ┌──────────────┐
-     │  Template   │              │  AI Director │
-     │  Manager    │              │  (Python)    │
-     │  (Python)   │              └──────┬───────┘
-     └─────────────┘                     │
-                                         │
-                      ┌──────────────────┼──────────────────┐
-                      │                  │                  │
-                      ▼                  ▼                  ▼
-               ┌────────────┐    ┌──────────────┐   ┌──────────────┐
-               │  Script    │    │    Scene     │   │  Narration   │
-               │  Generator │    │   Planner    │   │    Gen       │
-               │  (Python)  │    │  (Python)    │   │  (Python)    │
-               └──────┬─────┘    └──────┬───────┘   └──────┬───────┘
-                      │                 │                   │
-                      └─────────────────┼───────────────────┘
+                                                     ┌────────────┐
+                                                     │   Config   │
+                                                     │  (Python)  │
+                                                     └─────┬──────┘
+                                                           │
+            ┌──────────────────────────────────────────────┼──────────────────────────────┐
+            │                                              │                              │
+            ▼                                              ▼                              ▼
+     ┌──────────┐                                   ┌────────────┐               ┌──────────────┐
+     │   CLI    │                                   │   Cache    │               │   Logging    │
+     │ (Python) │                                   │  (Python)  │               │  (Python)    │
+     └────┬─────┘                                   └────────────┘               └──────────────┘
+          │                                                                                   ▲
+          ▼                                                                                   │
+     ┌────────────┐                                                                     ┌───────────┐
+     │  Project   │                                                                     │  Plugin   │
+     │  Manager   │                                                                     │  Manager  │
+     │  (Python)  │                                                                     │  (Python) │
+     └─────┬──────┘                                                                     └─────┬─────┘
+           │                                                                               │
+           ▼                                                                               ▼
+     ┌────────────────┐                                                            ┌──────────────┐
+     │  Workflow      │───────────────────────────────────────────────────────────►│   AITL       │
+     │  Engine        │                                                            │   Validator  │
+     │  (Python)      │                                                            │  (Python)    │
+     └─────┬──────────┘                                                            └──────────────┘
+          │                                                                              ▲
+          │                                                                              │
+          │                              ┌───────────────────────────────────────────────┘
+          │                              │
+          ▼                              ▼
+    ┌─────────────┐              ┌──────────────┐
+    │  Template   │              │  AI Director │
+    │  Manager    │              │  (Python)    │
+    │  (Python)   │              └──────┬───────┘
+    └─────────────┘                     │
+                                        │
+                     ┌──────────────────┼──────────────────┐
+                     │                  │                  │
+                     ▼                  ▼                  ▼
+              ┌────────────┐    ┌──────────────┐   ┌──────────────┐
+              │  Script    │    │    Scene     │   │  Narration   │
+              │  Generator │    │   Planner    │   │    Gen       │
+              │  (Python)  │    │  (Python)    │   │  (Python)    │
+              └──────┬─────┘    └──────┬───────┘   └──────┬───────┘
+                     │                 │                   │
+                     └─────────────────┼───────────────────┘
+                                       │
+                                       ▼
+                                 ┌────────────┐
+                                 │   Asset    │
+                                 │  Manager   │
+                                 │  (Python)  │
+                                 └──────┬─────┘
                                         │
                                         ▼
-                                  ┌────────────┐
-                                  │   Asset    │
-                                  │  Manager   │
-                                  │  (Python)  │
-                                  └──────┬─────┘
-                                         │
-                                         ▼
-                                  ┌──────────────┐
-                                  │   Timeline   │
-                                  │  Generator   │
-                                  │  (Python)    │
-                                  └──────┬───────┘
-                                         │
-                                         ▼
-                                  ┌──────────────┐      ═══════════════════════════╗
-                                  │   AITL       │                                ║
-                                  │  Validator   │                                ║
-                                  │  (Python)    │                                ║
-                                  └──────┬───────┘                                ║
-                                         │                                        ║
-                                         │ (writes final .aitl.json to disk)      ║
-                                         ▼                                        ║
-                                  ╔═══════════════════════════════════════════════╝
-                                  ║  Rust Renderer (subprocess)
-                                  ║  ┌──────────────────────────────────────┐
-                                  ║  │           Renderer                   │
-                                  ║  │           (Rust)                     │
-                                  ║  └──┬───────┬───────┬───────┬───────────┘
-                                  ║     │       │       │       │
-                                  ║     ▼       ▼       ▼       ▼
-                                  ║  ┌────┐ ┌────┐ ┌────┐ ┌──────┐
-                                  ║  │ Mo-│ │Cam-│ │ Ef-│ │Subti-│
-                                  ║  │tion│ │era │ │fect│ │ tle  │
-                                  ║  └────┘ └────┘ └────┘ └──────┘
-                                  ║     │       │       │
-                                  ║     ▼       ▼       ▼
-                                  ║  ┌──────────────────────┐     ══════════════╗
-                                  ║  │       Exporter       │                  ║
-                                  ║  │       (Rust)         │                  ║
-                                  ║  └──────────────────────┘                  ║
-                                  ╚════════════════════════════════════════════╝
-                                                                               ║
-                                    ═══════════════════════════════════════════╝
-                                    ║  C++ (FFI via .so/.dll)
-                                    ║  ┌──────────────────┐  ┌────────────────┐
-                                    ║  │   Audio Engine    │  │  FFmpeg Engine │
-                                    ║  │     (C++)        │  │    (C++)       │
-                                    ║  │                  │  │                │
-                                    ║  │  ┌──────────────┐│  │ ┌────────────┐ │
-                                    ║  │  │    Mixer     ││  │ │  Encoder   │ │
-                                    ║  │  ├──────────────┤│  │ ├────────────┤ │
-                                    ║  │  │   Ducking    ││  │ │  Muxer     │ │
-                                    ║  │  ├──────────────┤│  │ ├────────────┤ │
-                                    ║  │  │   Fade       ││  │ │ HWAccel    │ │
-                                    ║  │  └──────────────┘│  │ └────────────┘ │
-                                    ║  └──────────────────┘  └────────────────┘
-                                    ╚═══════════════════════════════════════════
+                                 ┌──────────────┐
+                                 │   Timeline   │
+                                 │  Generator   │
+                                 │  (Python)    │
+                                 └──────┬───────┘
+                                        │
+                                        ▼
+                                 ┌──────────────┐
+                                 │   Timeline   │
+                                 │   Engine     │
+                                 │  (Python)    │
+                                 └──────┬───────┘
+                                        │
+                                        ▼
+                                 ╔═══════════════════════════════════════════════╗
+                                 ║  Rust Renderer (subprocess)
+                                 ║  ┌──────────────────────────────────────┐
+                                 ║  │           Renderer                   │
+                                 ║  │           (Rust)                     │
+                                 ║  └──┬───────┬───────┬───────┬───────────┘
+                                 ║     │       │       │       │
+                                 ║     ▼       ▼       ▼       ▼
+                                 ║  ┌────┐ ┌────┐ ┌────┐ ┌──────┐
+                                 ║  │ Mo-│ │Cam-│ │ Ef-│ │Subti-│
+                                 ║  │tion│ │era │ │fect│ │ tle  │
+                                 ║  └────┘ └────┘ └────┘ └──────┘
+                                 ║     │       │       │
+                                 ║     ▼       ▼       ▼
+                                 ║  ┌──────────────────────┐     ══════════════╗
+                                 ║  │       Exporter       │                  ║
+                                 ║  │       (Rust)         │                  ║
+                                 ║  └──────────────────────┘                  ║
+                                 ╚════════════════════════════════════════════╝
+                                                                              ║
+                                   ═══════════════════════════════════════════╝
+                                   ║  C++ (FFI via .so/.dll)
+                                   ║  ┌──────────────────┐  ┌────────────────┐
+                                   ║  │   Audio Engine    │  │  FFmpeg Engine │
+                                   ║  │     (C++)        │  │    (C++)       │
+                                   ║  │                  │  │                │
+                                   ║  │  ┌──────────────┐│  │ ┌────────────┐ │
+                                   ║  │  │    Mixer     ││  │ │  Encoder   │ │
+                                   ║  │  ├──────────────┤│  │ ├────────────┤ │
+                                   ║  │  │   Ducking    ││  │ │  Muxer     │ │
+                                   ║  │  ├──────────────┤│  │ ├────────────┤ │
+                                   ║  │  │   Fade       ││  │ │ HWAccel    │ │
+                                   ║  │  └──────────────┘│  │ └────────────┘ │
+                                   ║  └──────────────────┘  └────────────────┘
+                                   ╚═══════════════════════════════════════════
 ```
 
 ---
@@ -144,8 +143,10 @@ Modules must be initialized in this order:
 | 7 | Plugin Manager | Python | Depends on Config |
 | 8 | AI Director | Python | Depends on Config, Cache |
 | 9 | Workflow Engine | Python | Depends on Config, Validator, Plugin Manager |
-| 10 | Timeline Engine | Python | Depends on Config, Project Manager, Asset Manager |
-| 11 | CLI | Python | Depends on Config, Project Manager, Workflow Engine |
+| 10 | Asset Manager | Python | Depends on Config, Cache, AI Director |
+| 11 | Timeline Engine | Python | Depends on Config, Project Manager, Asset Manager |
+| 12 | Timeline Generator | Python | Depends on Timeline Engine, Asset Manager, Config, Logging |
+| 13 | CLI | Python | Depends on Config, Project Manager, Workflow Engine |
 
 Pipeline stages execute in this order (managed by Workflow Engine):
 
@@ -179,9 +180,9 @@ Pipeline stages execute in this order (managed by Workflow Engine):
 | AI Director | Config, Cache | Script Gen, Scene Planner, Asset Manager |
 | Script Generator | AI Director, AITL Validator | Workflow Engine |
 | Scene Planner | AI Director, AITL Validator | Workflow Engine |
-| Asset Manager | Config, Cache, AI Director | Workflow Engine |
+| Asset Manager | Config, Cache, AI Director | Workflow Engine, Timeline Generator |
 | Timeline Engine | Config, Project Manager, Asset Manager | Timeline Generator, CLI |
-| Timeline Generator | AITL Validator, Config, Timeline Engine | Workflow Engine |
+| Timeline Generator | Timeline Engine, Asset Manager, Config, Logging | Workflow Engine |
 
 ### Rust Modules (Layer 4)
 
