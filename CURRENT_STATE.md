@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.5.0
-**Sprint:** 3
-**Milestone:** Timeline Generator Production-Ready
+**Version:** 0.16.0
+**Sprint:** 4
+**Milestone:** Renderer Python Module Milestone 3
 
 ## Completed
 
@@ -31,30 +31,50 @@
   - Milestone 12B: Multi-Effect Track Verification (66 tests, round-robin effect distribution, architecture compliance)
   - Milestone 12C: Production Readiness & Integration (105 tests: 48 integration, 47 error propagation, 10 performance benchmarks)
 
+### Sprint 4 — Scene Planner, Cache System, AI Director, Workflow Engine & Renderer
+- TASK-020: Scene Planner — 5 source modules, 3 providers, 330+ tests
+  - Milestone 3A: Prompt Builder & Response Parser (ScenePromptBuilder, SceneResponseParser, 177 tests)
+  - Milestone 3B: LLM Provider Implementations (OllamaProvider, OpenAIProvider, GeminiProvider, 263 tests)
+  - Milestone 4: Orchestration Integration (ScenePlanner pipeline, StoryPlanningResult, 169 tests)
+- TASK-014: Cache System — Milestone 2 (7 source modules, 140 + 127 = 267 tests)
+  - Milestone 1: Cache foundation (Cache class, MemoryStore, CacheStore protocol, deterministic keys, TTL, namespaces, statistics)
+  - Milestone 2: Generator cache integration (ScriptGenerator, ScenePlanner, TimelineGenerator; 127 integration tests)
+- TASK-018: AI Director — Milestone 1, 2 (4 source modules, 328 tests)
+  - Milestone 1: Public API & Architecture (AIDirector skeleton, exception hierarchy, immutable models, validate_director_request)
+  - Milestone 2: Full Orchestration Pipeline (ScriptGenerator→ScenePlanner→TimelineGenerator, progress 0→20→50→80→100, cancellation, exception chaining, metadata deep-copy, determinism, 53 new tests)
+- TASK-017: Workflow Engine — Milestone 1, 2, 3 & 4 (4 source modules, 569 tests)
+  - Milestone 1: Public API & Architecture (WorkflowEngine skeleton, exception hierarchy, immutable models, validate_workflow_request)
+  - Milestone 2: Orchestration Pipeline (state transitions, VALIDATION/AI_DIRECTOR/FINALIZING stages, progress reporting, cancellation, result aggregation, WorkflowSummary)
+  - Milestone 3: Checkpoints, Resume & Recovery (checkpoint creation, resume orchestration, recovery results, _next_stage/_is_terminal pure functions)
+  - Milestone 4: Production Readiness (124 verification tests: end-to-end, resume/recovery, cancellation, progress, exceptions, performance, determinism, serialization, immutability, architecture, API stability, regression)
+- TASK-022: Renderer Python Module — Milestone 1, 2 & 3 (15 source modules, 671 tests)
+  - Milestone 1: Python control interface (exceptions, models, RendererProvider protocol, validator, Renderer orchestration class)
+  - Milestone 2: Asset Loader Subsystem (asset exceptions, asset models, asset validator, asset loader; 239 tests)
+  - Milestone 3: Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer; 225 tests)
+
 ## Current Task
 
-Milestone 12C Complete — Timeline Generator is production-ready.
+TASK-022 Milestone 3 Complete — Renderer Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer) implemented and verified with 225 tests. All quality gates pass: 671/671 tests, ruff check clean, ruff format clean, mypy --strict clean.
 
 ## Current Sprint
-Sprint 3
+Sprint 4
 
 Completed:
-✅ TASK-012 Timeline Engine Specification
-✅ TASK-013 Timeline Generator Specification
-✅ TASK-013B Timeline Generator Implementation (Milestones 12A, 12B, 12C)
+✅ TASK-020 Scene Planner (Milestones 3A, 3B, 4)
+✅ TASK-014 Cache System (Milestones 1, 2)
+✅ TASK-018 AI Director (Milestones 1, 2)
+✅ TASK-017 Workflow Engine (Milestones 1, 2, 3, 4)
+✅ TASK-021 TTS / Narration (Milestones 1, 2, 3, 4)
+✅ TASK-022 Renderer Python Module (Milestones 1, 2, 3)
 
 ## Next Tasks
 
 | Task | Module | Sprint | Priority | Dependencies |
 |---|---|---|---|---|
-| TASK-014 | Cache System | Sprint 3 | Medium | TASK-007 |
 | TASK-015 | Plugin Manager | Sprint 3 | Medium | TASK-007, TASK-008 |
 | TASK-016 | Template Manager | Sprint 3 | Medium | TASK-007 |
-| TASK-017 | Workflow Engine | Sprint 4 | High | TASK-013B, TASK-015 |
-| TASK-018 | AI Director | Sprint 4 | High | TASK-007, TASK-014 |
 | TASK-019 | Script Generator | Sprint 4 | High | TASK-018, TASK-013B |
-| TASK-020 | Scene Planner | Sprint 4 | High | TASK-018, TASK-013B |
-| TASK-021 | TTS / Narration | Sprint 4 | High | TASK-018 |
+| TASK-023 | Renderer (Rust) | Sprint 6+ | High | TASK-022 M3 |
 | TASK-023 | Renderer (Rust) | Sprint 6+ | High | TASK-013B |
 | TASK-024 | Motion Engine | Sprint 6+ | High | None |
 | TASK-025 | Camera Engine | Sprint 6+ | High | TASK-026 |
@@ -68,11 +88,11 @@ Completed:
 
 | Metric | Value |
 |---|---|
-| Source files | 105 |
-| Source code | ~1.8 MB |
-| Test files | 30 |
-| Test code | ~1.2 MB |
-| Total tests | 2,244+ |
+| Source files | 129 |
+| Source code | ~2.5 MB |
+| Test files | 67 |
+| Test code | ~2.1 MB |
+| Total tests | 6,206 |
 | Test pass rate | 100% |
 | Lint (ruff) | All checks passed |
 | Type check (mypy --strict) | 0 errors |

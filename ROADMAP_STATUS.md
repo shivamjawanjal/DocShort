@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-16 (Sprint 3 — Milestone 12C Complete)
+**Last Updated:** 2026-07-20 (Sprint 4 — Renderer Python Module M3 Complete)
 
 ---
 
@@ -26,19 +26,20 @@
 | Timeline Engine | ✅ Complete | TASK-012 | Specification + implementation complete |
 | Timeline Generator | ✅ Complete | TASK-013/013B | 14 source modules, 316+ tests, production-ready (Milestones 12A/12B/12C) |
 | AITL Validator | ⬜️ Pending | TASK-013 | No dependencies, can start Sprint 3 |
-| Cache System | ⬜️ Pending | TASK-014 | Depends on Configuration |
+| Cache System | ✅ Complete | TASK-014 | 7 source modules, 267 tests (M1 + M2) |
 | Plugin Manager | ⬜️ Pending | TASK-015 | Depends on Configuration, Logging |
 | Template Manager | ⬜️ Pending | TASK-016 | Depends on Configuration |
-| Workflow Engine | ⬜️ Pending | TASK-017 | Depends on Timeline Generator, Plugin Manager |
-| AI Director | ⬜️ Pending | TASK-018 | Depends on Configuration, Cache |
+| Workflow Engine | ✅ Complete | TASK-017 | 4 source modules, 569 tests (M1 + M2 + M3 + M4: orchestration, checkpoints, resume & recovery, production readiness) |
+| AI Director | ✅ Milestone 2 | TASK-018 | 4 source modules, 328 tests (M1: public API, M2: orchestration pipeline, progress, cancellation, determinism) |
 | Script Generator | ⬜️ Pending | TASK-019 | Depends on AI Director, Timeline Generator |
-| Scene Planner | ⬜️ Pending | TASK-020 | Depends on AI Director, Timeline Generator |
-| TTS / Narration | ⬜️ Pending | TASK-021 | Depends on AI Director |
+| Scene Planner | ✅ Complete | TASK-020 | 5 source modules, 330+ tests (M3A, M3B, M4) |
+| TTS / Narration | ✅ Milestone 4 | TASK-021 | M1: architecture skeleton + validator + models (193 tests), M2: NarrationBuilder (123 tests), M3: KokoroProvider (85 tests), M4: NarrationGenerator orchestration (144 tests) |
 
 ## Phase 3: Rendering Engine (Sprints 5–7)
 
 | Component | Status | Task | Notes |
 |---|---|---|---|
+| Renderer Python Module | ✅ Milestones 1, 2, 3 | TASK-022 | Python control interface + Asset Loader subsystem + Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer, 671 tests) |
 | Renderer (Rust) | ⬜️ Pending | TASK-023 | Depends on all Python pipeline modules |
 | Motion Engine | ⬜️ Pending | TASK-024 | Pure Rust, no Python dependencies |
 | Camera Engine | ⬜️ Pending | TASK-025 | Pure Rust |
@@ -84,7 +85,7 @@
 | Sprint 1 | Specifications & Architecture | ✅ Complete |
 | Sprint 2 | Foundation Modules | ✅ Complete |
 | Sprint 3 | Timeline Engine + Generator (Production-Ready) | ✅ Complete |
-| Sprint 4 | AI Services (Director, Script, Scene Planner, TTS) | ⬜️ Planned |
+| Sprint 4 | AI Services + Workflow Engine (Director, Script, Scene Planner, TTS, Workflow) | ✅ In Progress |
 | Sprint 5 | Rendering Foundation | ⬜️ Planned |
 | Sprint 6–7 | Media Backend | ⬜️ Planned |
 | Sprint 8–9 | Integration & Polish | ⬜️ Planned |

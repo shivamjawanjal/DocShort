@@ -398,7 +398,11 @@ class TestCLIIntegration:
         project_dir = str(tmp_path / "cli_project")
 
         result = _run_cli(
-            "init", "CLI Test", "--path", project_dir, "--json",
+            "init",
+            "CLI Test",
+            "--path",
+            project_dir,
+            "--json",
         )
         assert result.returncode == 0, result.stderr
         data = _parse_cli_json(result)
@@ -406,7 +410,11 @@ class TestCLIIntegration:
         assert data["name"] == "CLI Test"
 
         result = _run_cli(
-            "project", "info", "--path", project_dir, "--json",
+            "project",
+            "info",
+            "--path",
+            project_dir,
+            "--json",
         )
         assert result.returncode == 0, result.stderr
         info = _parse_cli_json(result)
@@ -432,7 +440,12 @@ class TestCLIIntegration:
 
         # Import
         result = _run_cli(
-            "asset", "import", uri, "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            uri,
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0, result.stderr
         import_data = _parse_cli_json(result)
@@ -441,7 +454,11 @@ class TestCLIIntegration:
 
         # List
         result = _run_cli(
-            "asset", "list", "--path", str(project_dir), "--json",
+            "asset",
+            "list",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         list_data = _parse_cli_json(result)
@@ -450,7 +467,12 @@ class TestCLIIntegration:
 
         # Info
         result = _run_cli(
-            "asset", "info", asset_id, "--path", str(project_dir), "--json",
+            "asset",
+            "info",
+            asset_id,
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         info_data = _parse_cli_json(result)
@@ -473,16 +495,24 @@ class TestCLIIntegration:
         jpg.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9")
 
         result = _run_cli(
-            "asset", "import", "local://staging/validate.jpg",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/validate.jpg",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         asset_id = _parse_cli_json(result)["id"]
 
         # Validate single
         result = _run_cli(
-            "asset", "validate", asset_id,
-            "--path", str(project_dir), "--json",
+            "asset",
+            "validate",
+            asset_id,
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         vdata = _parse_cli_json(result)
@@ -491,7 +521,11 @@ class TestCLIIntegration:
 
         # Validate all
         result = _run_cli(
-            "asset", "validate", "--path", str(project_dir), "--json",
+            "asset",
+            "validate",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         vdata = _parse_cli_json(result)
@@ -515,15 +549,24 @@ class TestCLIIntegration:
         jpg.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9")
 
         result = _run_cli(
-            "asset", "import", "local://staging/export_me.jpg",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/export_me.jpg",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         asset_id = _parse_cli_json(result)["id"]
 
         result = _run_cli(
-            "asset", "export", asset_id, str(export_dest),
-            "--path", str(project_dir), "--json",
+            "asset",
+            "export",
+            asset_id,
+            str(export_dest),
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0, result.stderr
         edata = _parse_cli_json(result)
@@ -546,14 +589,22 @@ class TestCLIIntegration:
         jpg.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9")
 
         result = _run_cli(
-            "asset", "import", "local://staging/remove_me.jpg",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/remove_me.jpg",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         asset_id = _parse_cli_json(result)["id"]
 
         result = _run_cli(
-            "asset", "remove", asset_id,
-            "--path", str(project_dir), "--json",
+            "asset",
+            "remove",
+            asset_id,
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         rdata = _parse_cli_json(result)
@@ -561,7 +612,11 @@ class TestCLIIntegration:
 
         # Verify removed
         result = _run_cli(
-            "asset", "list", "--path", str(project_dir), "--json",
+            "asset",
+            "list",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert _parse_cli_json(result)["count"] == 0
 
@@ -580,8 +635,12 @@ class TestCLIIntegration:
         jpg.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 100 + b"\xff\xd9")
 
         result = _run_cli(
-            "asset", "import", "local://staging/del_me.jpg",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/del_me.jpg",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         asset_id = _parse_cli_json(result)["id"]
 
@@ -591,8 +650,13 @@ class TestCLIIntegration:
         assert len(copied_files) == 1
 
         result = _run_cli(
-            "asset", "remove", asset_id,
-            "--delete-file", "--path", str(project_dir), "--json",
+            "asset",
+            "remove",
+            asset_id,
+            "--delete-file",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         assert _parse_cli_json(result)["file_deleted"] is True
@@ -600,13 +664,17 @@ class TestCLIIntegration:
     def test_cli_discover(
         self,
         created_project: ProjectContext,
-        sample_jpg: Path,  # noqa: ARG002 — creates the file
+        sample_jpg: Path,
     ) -> None:
         """Discover unregistered files via CLI."""
         project_dir = str(created_project.project_root)
 
         result = _run_cli(
-            "asset", "discover", "--path", project_dir, "--json",
+            "asset",
+            "discover",
+            "--path",
+            project_dir,
+            "--json",
         )
         assert result.returncode == 0
         ddata = _parse_cli_json(result)
@@ -616,14 +684,18 @@ class TestCLIIntegration:
     def test_cli_discover_with_auto_register(
         self,
         created_project: ProjectContext,
-        sample_jpg: Path,  # noqa: ARG002 — creates the file
+        sample_jpg: Path,
     ) -> None:
         """Discover with auto-register should add assets."""
         project_dir = str(created_project.project_root)
 
         result = _run_cli(
-            "asset", "discover", "--auto-register",
-            "--path", project_dir, "--json",
+            "asset",
+            "discover",
+            "--auto-register",
+            "--path",
+            project_dir,
+            "--json",
         )
         assert result.returncode == 0
         ddata = _parse_cli_json(result)
@@ -631,7 +703,11 @@ class TestCLIIntegration:
 
         # Verify registered
         result = _run_cli(
-            "asset", "list", "--path", project_dir, "--json",
+            "asset",
+            "list",
+            "--path",
+            project_dir,
+            "--json",
         )
         assert _parse_cli_json(result)["count"] >= 1
 
@@ -654,22 +730,35 @@ class TestCLIIntegration:
 
         # Import image (jpg)
         result = _run_cli(
-            "asset", "import", "local://staging/image.jpg",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/image.jpg",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0, result.stderr
 
         # Import another image (png)
         result = _run_cli(
-            "asset", "import", "local://staging/pic.png",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/pic.png",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0, result.stderr
 
         # Filter by image — should find both
         result = _run_cli(
-            "asset", "list", "--type", "image",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "list",
+            "--type",
+            "image",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         data = _parse_cli_json(result)
@@ -677,8 +766,13 @@ class TestCLIIntegration:
 
         # Filter by audio — should find none
         result = _run_cli(
-            "asset", "list", "--type", "audio",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "list",
+            "--type",
+            "audio",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         data = _parse_cli_json(result)
@@ -699,14 +793,23 @@ class TestCLIIntegration:
         jpg.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 50 + b"\xff\xd9")
 
         _run_cli(
-            "asset", "import", "local://staging/status.jpg",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/status.jpg",
+            "--path",
+            str(project_dir),
+            "--json",
         )
 
         # Filter ready
         result = _run_cli(
-            "asset", "list", "--status", "ready",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "list",
+            "--status",
+            "ready",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         data = _parse_cli_json(result)
@@ -714,8 +817,13 @@ class TestCLIIntegration:
 
         # Filter archived (should be 0)
         result = _run_cli(
-            "asset", "list", "--status", "archived",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "list",
+            "--status",
+            "archived",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         data = _parse_cli_json(result)
@@ -736,8 +844,11 @@ class TestCLIIntegration:
         jpg.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 50 + b"\xff\xd9")
 
         _run_cli(
-            "asset", "import", "local://staging/human.jpg",
-            "--path", str(project_dir),
+            "asset",
+            "import",
+            "local://staging/human.jpg",
+            "--path",
+            str(project_dir),
         )
 
         result = _run_cli("asset", "list", "--path", str(project_dir))
@@ -760,8 +871,12 @@ class TestCLIIntegration:
         jpg.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 50 + b"\xff\xd9")
 
         result = _run_cli(
-            "asset", "import", "local://staging/json.jpg",
-            "--path", str(project_dir), "--json",
+            "asset",
+            "import",
+            "local://staging/json.jpg",
+            "--path",
+            str(project_dir),
+            "--json",
         )
         assert result.returncode == 0
         data = _parse_cli_json(result)
@@ -884,8 +999,10 @@ class TestErrorHandling:
     ) -> None:
         """CLI on nonexistent project should output error info."""
         result = _run_cli(
-            "asset", "list",
-            "--path", str(tmp_path / "nope"),
+            "asset",
+            "list",
+            "--path",
+            str(tmp_path / "nope"),
             "--json",
         )
         # The CLI may return 0 with error in JSON, or non-zero

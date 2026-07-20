@@ -14,7 +14,9 @@ authors = [
 ]
 
 dependencies = [
+    "google-genai>=1.0.0",
     "httpx>=0.27.0",
+    "openai>=1.0.0",
     "packaging>=23.0",
     "pydantic>=2.5.0",
     "pyyaml>=6.0",
@@ -30,6 +32,11 @@ dev = [
     "ruff>=0.4.0",
     "mypy>=1.10.0",
     "pre-commit>=3.6.0",
+]
+tts = [
+    "kokoro>=0.9.4",
+    "numpy>=1.24.0",
+    "soundfile>=0.12.0",
 ]
 
 [project.scripts]
@@ -47,7 +54,7 @@ line-length = 100
 select = ["E", "F", "I", "N", "W", "D", "UP", "B", "SIM", "ARG", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
-"src/tests/*" = ["ARG001", "ARG005"]
+"src/tests/*" = ["ARG001", "ARG002", "ARG005", "D100", "D101", "D102"]
 
 [tool.ruff.format]
 quote-style = "double"

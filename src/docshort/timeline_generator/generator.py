@@ -31,6 +31,23 @@ Architecture:
 
     The generator never imports Timeline Engine internals.
 
+Cache Integration:
+
+    An optional ``Cache`` instance can be provided via the
+    constructor.  When present, ``generate()`` checks the cache
+    before executing the pipeline and stores successful results.
+
+    - Cache keys are computed deterministically from the serialised
+      ``ProjectPlan`` and ``StoryPlan`` (via ``dataclasses.asdict``
+      and ``json.dumps(sort_keys=True)``).
+    - Only successful results are cached.  Validation errors,
+      planning errors, asset errors, and internal errors are never
+      cached.
+    - Cached results are deep-copied before returning to preserve
+      object identity and prevent mutation of cached state.
+
+    Cache key namespace: ``"timeline_generator"``.
+
 Invariants:
 
     - Identical inputs produce identical outputs (determinism).
@@ -49,10 +66,14 @@ Public API:
 
 from __future__ import annotations
 
+import copy
+import dataclasses
+import json
 import time
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from docshort.cache import Cache
 from docshort.timeline.models import RationalTime
 from docshort.timeline_generator.exceptions import (
     TimelineGeneratorAssetError,
@@ -109,11 +130,46 @@ class TimelineGenerator:
     The module is stateless.  Each method call is independent and
     idempotent for identical inputs.
 
+    Cache Integration:
+
+        When a ``Cache`` instance is provided:
+
+        1. ``generate()`` computes a deterministic key from the
+           serialised ``ProjectPlan`` and ``StoryPlan``.
+        2. If the key exists in the cache, the stored result is
+           deep-copied and returned immediately — the full
+           generation pipeline is skipped.
+        3. On successful generation, the result is stored in the
+           cache under the same key.
+        4. Failed generations (planning, validation, asset, internal)
+           are never cached.
+
+        Cache key inputs (deterministic serialisation):
+
+            - ``project_plan`` fields: ``frame_rate``,
+              ``resolution_width``, ``resolution_height``,
+              ``default_transition``,
+              ``default_transition_duration_seconds``,
+              ``generation_options``, ``metadata``.
+            - ``story_plan`` fields: ``scenes``, ``title``,
+              ``target_duration_seconds``, ``metadata``.
+
+        Cache key namespace: ``"timeline_generator"``.
+
     Usage::
 
         generator = TimelineGenerator(asset_manager=am, config=cfg)
         result = generator.generate(project_plan, story_plan)
         print(result.timeline)
+
+        # With cache:
+        from docshort.cache import Cache
+        cache = Cache(max_items=100)
+        generator = TimelineGenerator(
+            asset_manager=am, config=cfg, cache=cache,
+        )
+        result = generator.generate(project_plan, story_plan)  # miss
+        result = generator.generate(project_plan, story_plan)  # hit
 
     """
 
@@ -121,6 +177,7 @@ class TimelineGenerator:
         self,
         asset_manager: AssetManager,
         config: Config,
+        cache: Cache | None = None,
     ) -> None:
         """Initialise the Timeline Generator.
 
@@ -128,6 +185,8 @@ class TimelineGenerator:
             asset_manager: Asset Manager instance for asset reference
                 validation.
             config: Platform configuration for default values.
+            cache: Optional ``Cache`` instance for result caching.
+                When ``None``, caching is disabled.
 
         Raises:
             TimelineGeneratorConfigurationError: If required
@@ -147,6 +206,7 @@ class TimelineGenerator:
 
         self._asset_manager = asset_manager
         self._config = config
+        self._cache: Cache | None = cache
 
     # ------------------------------------------------------------------
     # 1. generate() — full timeline generation
@@ -166,6 +226,14 @@ class TimelineGenerator:
 
         The operation is deterministic: identical inputs always produce
         identical outputs.
+
+        Cache behaviour:
+
+            When a ``Cache`` is configured, this method checks for a
+            cached result before executing the pipeline.  On a cache
+            hit the result is deep-copied and returned without calling
+            ``TimelineBuilder`` or any validation logic.  On success
+            the result is stored in the cache.
 
         Args:
             project_plan: Project-wide planning information including
@@ -194,16 +262,25 @@ class TimelineGenerator:
                 failure occurs during generation.
 
         """
-        # -- Validate inputs (fail-fast) ----------------------------------
+        # -- Cache check ---------------------------------------------------
+        cache_key: str | None = None
+        if self._cache is not None:
+            cache_key = self._compute_cache_key(project_plan, story_plan)
+            cached_result = self._cache.get(cache_key)
+            if cached_result is not None:
+                result: GenerationResult = copy.deepcopy(cached_result)
+                return result
+
+        # -- Validate inputs (fail-fast) -----------------------------------
         _validate_generate_inputs(project_plan, story_plan)
 
-        # -- Validate asset references -------------------------------------
+        # -- Validate asset references --------------------------------------
         _validate_asset_references(
             story_plan=story_plan,
             asset_manager=self._asset_manager,
         )
 
-        # -- Build the timeline --------------------------------------------
+        # -- Build the timeline ---------------------------------------------
         start = time.perf_counter()
 
         timeline, report = TimelineBuilder.build(
@@ -213,15 +290,14 @@ class TimelineGenerator:
 
         elapsed_ms = (time.perf_counter() - start) * 1000.0
 
-        # -- Validate the timeline -----------------------------------------
+        # -- Validate the timeline ------------------------------------------
         adapter = ValidationAdapter()
         validation_result = adapter.validate(timeline)
 
-        # -- Check validation result (PG-100) ------------------------------
+        # -- Check validation result (PG-100) -------------------------------
         if not validation_result.valid:
             error_messages = [
-                f"{issue.rule}: {issue.message}"
-                for issue in validation_result.errors
+                f"{issue.rule}: {issue.message}" for issue in validation_result.errors
             ]
 
             raise TimelineGeneratorValidationError(
@@ -233,16 +309,22 @@ class TimelineGenerator:
                 validation_errors=error_messages,
             )
 
-        # -- Build result --------------------------------------------------
+        # -- Build result ---------------------------------------------------
         generation_id = str(uuid.uuid4())
 
-        return GenerationResult(
+        result = GenerationResult(
             timeline=timeline,
             report=report,
             validation_result=validation_result,
             generation_id=generation_id,
             duration_ms=elapsed_ms,
         )
+
+        # -- Cache store (success only) -------------------------------------
+        if cache_key is not None:
+            self._cache.put(cache_key, result)  # type: ignore[union-attr]
+
+        return result
 
     # ------------------------------------------------------------------
     # 2. validate_plan() — pre-generation planning validation
@@ -360,7 +442,8 @@ class TimelineGenerator:
 
         # Subtract transition overlap ticks.
         overlap_ticks = _estimate_transition_overlap_ticks(
-            story_plan.scenes, rate,
+            story_plan.scenes,
+            rate,
         )
         total_ticks = max(0, total_ticks - overlap_ticks)
 
@@ -429,7 +512,8 @@ class TimelineGenerator:
 
         # Subtract transition overlap ticks.
         overlap_ticks = _estimate_transition_overlap_ticks(
-            story_plan.scenes, rate,
+            story_plan.scenes,
+            rate,
         )
         total_ticks = max(0, total_ticks - overlap_ticks)
 
@@ -502,6 +586,60 @@ class TimelineGenerator:
                 f"Failed to generate report: {exc}",
                 stage=_STAGE,
             ) from exc
+
+    # ------------------------------------------------------------------
+    # Cache support
+    # ------------------------------------------------------------------
+
+    def _compute_cache_key(
+        self,
+        project_plan: ProjectPlan,
+        story_plan: StoryPlan,
+    ) -> str:
+        """Compute a deterministic cache key for generation inputs.
+
+        The key is derived from the deterministic serialisation of the
+        ``ProjectPlan`` and ``StoryPlan`` via ``dataclasses.asdict()``
+        and ``json.dumps(sort_keys=True)``.
+
+        Cache key namespace: ``"timeline_generator"``.
+
+        Inputs that form the key:
+
+            - ``project_plan.frame_rate``
+            - ``project_plan.resolution_width``
+            - ``project_plan.resolution_height``
+            - ``project_plan.default_transition``
+            - ``project_plan.default_transition_duration_seconds``
+            - ``project_plan.generation_options``
+            - ``project_plan.metadata``
+            - ``story_plan.scenes`` (all scene data)
+            - ``story_plan.title``
+            - ``story_plan.target_duration_seconds``
+            - ``story_plan.metadata``
+
+        Args:
+            project_plan: Project-wide planning information.
+            story_plan: Complete story structure.
+
+        Returns:
+            A 64-character hex string (SHA-256 digest).
+
+        """
+        serialised: list[dict[str, Any]] = [
+            dataclasses.asdict(project_plan),
+            dataclasses.asdict(story_plan),
+        ]
+        input_str: str = json.dumps(
+            serialised,
+            sort_keys=True,
+            separators=(",", ":"),
+            default=str,
+        )
+        return self._cache.compute_key(  # type: ignore[union-attr]
+            input_str,
+            key_namespace="timeline_generator",
+        )
 
 
 # ------------------------------------------------------------------
@@ -595,10 +733,7 @@ def _check_asset_reference(
 
     if asset_entry is None:
         raise TimelineGeneratorAssetError(
-            message=(
-                f"Asset reference '{ref.asset_id}' does not exist "
-                f"in the Asset Manager"
-            ),
+            message=(f"Asset reference '{ref.asset_id}' does not exist in the Asset Manager"),
             stage=_STAGE,
             asset_id=ref.asset_id,
         )
@@ -607,10 +742,7 @@ def _check_asset_reference(
     status = getattr(asset_entry, "status", None)
     if status is not None and str(status).upper() != "READY":
         raise TimelineGeneratorAssetError(
-            message=(
-                f"Asset '{ref.asset_id}' is not in READY state "
-                f"(current: {status})"
-            ),
+            message=(f"Asset '{ref.asset_id}' is not in READY state (current: {status})"),
             stage=_STAGE,
             asset_id=ref.asset_id,
         )
@@ -711,10 +843,7 @@ def _build_scene_preview(scene_plan: ScenePlan, rate: int) -> ScenePreview:
         track_count += 1  # caption track
 
     # Detect transitions.
-    has_transition = (
-        scene_plan.transition_in is not None
-        or scene_plan.transition_out is not None
-    )
+    has_transition = scene_plan.transition_in is not None or scene_plan.transition_out is not None
 
     return ScenePreview(
         scene_id=scene_plan.id,
