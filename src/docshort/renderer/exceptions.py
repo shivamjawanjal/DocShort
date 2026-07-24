@@ -8,6 +8,9 @@ Hierarchy::
     RendererError  (base)
     ├── RendererValidationError  (validation failures)
     ├── RendererProviderError    (provider failures)
+    │   ├── RendererTimeoutError     (subprocess timeout)
+    │   ├── RendererProcessError     (process lifecycle error)
+    │   └── RendererResponseError    (invalid IPC response)
     └── RendererInternalError    (unexpected internal errors)
 
 All custom exceptions carry optional ``stage`` and ``path``
@@ -18,6 +21,9 @@ Public API:
     - ``RendererError``             -- base exception
     - ``RendererValidationError``   -- validation failure
     - ``RendererProviderError``     -- provider failure
+    - ``RendererTimeoutError``      -- subprocess timeout
+    - ``RendererProcessError``      -- process lifecycle error
+    - ``RendererResponseError``     -- invalid IPC response
     - ``RendererInternalError``     -- unexpected internal failure
 """
 
@@ -88,6 +94,54 @@ class RendererProviderError(RendererError):
         raise RendererProviderError(
             "Rendering provider timed out.",
             stage="provider_call",
+        )
+
+    """
+
+
+class RendererTimeoutError(RendererProviderError):
+    """Raised when a subprocess times out.
+
+    This is a specialised ``RendererProviderError`` with
+    ``stage`` defaulting to ``"timeout"``.
+
+    Example::
+
+        raise RendererTimeoutError(
+            "Rust renderer timed out after 1800s.",
+            stage="timeout",
+        )
+
+    """
+
+
+class RendererProcessError(RendererProviderError):
+    """Raised on process lifecycle errors (crash, restart failure).
+
+    This is a specialised ``RendererProviderError`` with
+    ``stage`` defaulting to ``"subprocess"``.
+
+    Example::
+
+        raise RendererProcessError(
+            "Subprocess exited unexpectedly with code 137.",
+            stage="subprocess",
+        )
+
+    """
+
+
+class RendererResponseError(RendererProviderError):
+    """Raised when the IPC response cannot be parsed.
+
+    This is a specialised ``RendererProviderError`` with
+    ``stage`` defaulting to ``"response_parse"``.
+
+    Example::
+
+        raise RendererResponseError(
+            "No valid JSON result found on stdout.",
+            stage="response_parse",
         )
 
     """
