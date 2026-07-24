@@ -1,0 +1,28 @@
+metadata:
+  id: "product-review"
+  name: "Product Review"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Analytical product review for consumer guidance"
+  schema_version: ">=1.0.0"
+  tags:
+    - product-review
+    - review
+    - consumer
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "analytical"
+  scene_count_min: 3
+  scene_count_max: 8
+  target_duration_seconds: 480
+  structure: "intro-specs-verdict"

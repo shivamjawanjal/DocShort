@@ -1,0 +1,28 @@
+metadata:
+  id: "cinematic"
+  name: "Cinematic"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Dramatic cinematic film with multi-act structure"
+  schema_version: ">=1.0.0"
+  tags:
+    - cinematic
+    - film
+    - dramatic
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "dramatic"
+  scene_count_min: 6
+  scene_count_max: 30
+  target_duration_seconds: 7200
+  structure: "prologue-acts-epilogue"

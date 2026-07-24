@@ -1,8 +1,8 @@
-"""AITL Validator — final quality gate before rendering and export.
+"""AITL Validator - final quality gate before rendering and export.
 
 The ``docshort.validate`` module validates a complete AITL project document
 against structural, semantic, timing, asset, narration, render, cache, and
-cross-reference rules.  It accepts both typed project models (``AITLProject``)
+cross-reference rules. It accepts both typed project models (``AITLProject``)
 and plain dictionaries, normalizing them internally into a read-only
 representation.
 
@@ -20,13 +20,6 @@ Usage::
     report = v.validate_bytes(b'{"aitl_schema": "Project.1", ...}')
 """
 
-from docshort.validate.aitl_validator import (
-    AITLValidator,
-    validate_bytes,
-    validate_file,
-    validate_path,
-    validate_project,
-)
 from docshort.validate.exceptions import (
     ValidationCRITICALError,
     ValidationError,
@@ -48,8 +41,16 @@ from docshort.validate.models import (
     ValidationStatus,
     ValidationSummary,
 )
-from docshort.validate.pipeline import ValidationPipeline
+from docshort.validate.pipeline import ValidationPipeline, ValidationStage
 from docshort.validate.rules import RuleRegistry
+from docshort.validate.validator import (
+    AITLValidator,
+    validate_bytes,
+    validate_file,
+    validate_path,
+    validate_project,
+    validate_validation_request,
+)
 
 __all__ = [
     "AITLProject",
@@ -70,10 +71,12 @@ __all__ = [
     "ValidationRequestError",
     "ValidationRule",
     "ValidationSeverity",
+    "ValidationStage",
     "ValidationStatus",
     "ValidationSummary",
     "validate_bytes",
     "validate_file",
     "validate_path",
     "validate_project",
+    "validate_validation_request",
 ]

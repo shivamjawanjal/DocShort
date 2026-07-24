@@ -1,0 +1,28 @@
+metadata:
+  id: "educational"
+  name: "Educational"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Educational content for teaching and learning"
+  schema_version: ">=1.0.0"
+  tags:
+    - educational
+    - tutorial
+    - learning
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "instructional"
+  scene_count_min: 5
+  scene_count_max: 15
+  target_duration_seconds: 1800
+  structure: "topic-explanation-example-recap"

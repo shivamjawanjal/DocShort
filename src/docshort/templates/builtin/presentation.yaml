@@ -1,0 +1,28 @@
+metadata:
+  id: "presentation"
+  name: "Presentation"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Professional business presentation with structured flow"
+  schema_version: ">=1.0.0"
+  tags:
+    - presentation
+    - professional
+    - business
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "professional"
+  scene_count_min: 5
+  scene_count_max: 20
+  target_duration_seconds: 900
+  structure: "intro-body-qa"

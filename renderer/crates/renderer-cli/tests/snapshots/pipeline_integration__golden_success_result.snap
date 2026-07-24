@@ -1,0 +1,18 @@
+---
+source: crates/renderer-cli/tests/pipeline_integration.rs
+assertion_line: 886
+expression: json
+---
+{
+  "success": true,
+  "output_path": "/out/test.mp4",
+  "duration_seconds": 12.5,
+  "total_frames": 300,
+  "metadata": {
+    "fps": 24,
+    "milestone": "M2.5",
+    "scenes": 3,
+    "schema": "1.0",
+    "segments": 8
+  }
+}

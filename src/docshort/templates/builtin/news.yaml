@@ -1,0 +1,28 @@
+metadata:
+  id: "news"
+  name: "News"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Journalistic news reporting and current events coverage"
+  schema_version: ">=1.0.0"
+  tags:
+    - news
+    - journalistic
+    - current-events
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "journalistic"
+  scene_count_min: 3
+  scene_count_max: 10
+  target_duration_seconds: 180
+  structure: "headline-details-impact"

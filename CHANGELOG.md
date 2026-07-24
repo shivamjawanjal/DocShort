@@ -7,7 +7,415 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [0.16.0] — 2026-07-20
+## [0.29.0] — 2026-07-23
+
+### Added — Rust Renderer Effects Engine Milestone 2.6 (TASK-023)
+
+- **renderer-effects Crate** — 14 modules, 273 Rust tests + 8 doc-tests:
+  - `error.rs`: `EffectError` enum (5 variants: InvalidParameter, UnsupportedEffect, MissingParameter, InvalidDimensions, Internal) with `From<EffectError> for RenderError` (maps to ValidationError with stage="effects")
+  - `context.rs`: `EffectContext` — frame dimensions (width, height), `pixel_count()`, `byte_len()`, `dimensions()`, `Default` derive
+  - `effect.rs`: `EffectType` enum (16 variants: Brightness, Contrast, Saturation, Gamma, Opacity, GaussianBlur, BoxBlur, DropShadow, Glow, ColorOverlay, Tint, Border, Crop, Grayscale, Invert, Sepia) with `from_name()` (case-insensitive, underscore-tolerant, "blur" shorthand), `all_names()`, `Display`, `as_str()`, serde; `Effect` struct with `EffectParams` tagged enum; 13 parameter structs (BrightnessParams, ContrastParams, SaturationParams, GammaParams, OpacityParams, BlurParams, BlurType, DropShadowParams, GlowParams, ColorOverlayParams, TintParams, BorderParams, CropParams); serde roundtrip for all types
+  - `blur.rs`: Separable two-pass Gaussian and Box blur with binomial-weighted kernel, normalized, clamped boundary handling
+  - `shadow.rs`: Drop shadow with alpha extraction → tint → blur → offset → Porter-Duff over compositing
+  - `glow.rs`: Glow/bloom with luminance threshold → extract bright → blur → scale → screen blend
+  - `color.rs`: 9 color effects — brightness, contrast, saturation, gamma, color_overlay, tint, grayscale, invert, sepia; all with f64 arithmetic and round()+clamp() for u8 output
+  - `opacity.rs`: Alpha channel multiplier with factor clamped to [0.0, 1.0], preserves RGB
+  - `crop.rs`: Crop with `CropResult { width, height, pixels }`, clamped coordinates, out-of-bounds handling
+  - `border.rs`: Solid-color border with top/bottom/left/right drawing, center preservation
+  - `pipeline.rs`: `EffectsPipeline` — ordered effect chain with `apply()`, `apply_with_context()` for dimension-changing effects (crop), type/params mismatch detection
+  - `validator.rs`: `EffectValidator` — stateless pre-flight validation: finite checks, range checks, dimension checks for all 16 effects; `validate_effect()`, `validate_params()`, `validate_pipeline()`
+  - `lib.rs`: `EffectsEngine` — high-level API: `validate()`, `validate_pipeline()`, `apply_single()`, `apply_single_with_context()`, `apply_pipeline()`, `apply_pipeline_with_context()`; wraps Validator → Pipeline; module declarations and public re-exports
+
+- **Production Hardening**:
+  - Fixed `pipeline.apply()` bug: crop effect referenced original `pixels`/`ctx` instead of current state — now correctly updates intermediate context
+  - Architecture audit tests per module: no `unwrap()`, no `println!`, no `unsafe` in production code
+  - Determinism tests: 10-run identical output for all effects and pipelines
+  - Edge cases: empty frames, 1×1 frames, undersized pixel buffers, clamped crop coordinates
+  - Clippy clean (-D warnings), rustfmt clean
+
+- **Test Suite** — 273 Rust tests + 8 doc-tests in renderer-effects, ~1367+ total Rust tests across workspace
+
+---
+
+## [0.28.0] — 2026-07-22
+
+### Added — Rust Renderer Compositor Milestone 2.5 (TASK-023)
+
+- **renderer-compositor Crate** — 7 modules, 226 Rust tests + 10 doc-tests:
+  - `error.rs`: `CompositionError` enum (7 variants: MissingAsset, InvalidLayer, InvalidDimensions, InvalidBlendMode, TransformFailure, FrameOverflow, Internal) with `From<CompositionError> for RenderError` (maps to ValidationError with stage="composition")
+  - `blend.rs`: `BlendMode` enum (Normal, Multiply, Screen, Overlay, Darken, Lighten) with `from_name()` (case-insensitive, underscore-tolerant), `blend_pixel()` (Porter-Duff alpha compositing with correct blend math), `blend_buffers()`, serde, `all_names()`
+  - `canvas.rs`: `Canvas` struct — RGBA8 framebuffer with `new()`/`try_new()`/`with_background()`, `set_pixel()`/`get_pixel()`, `clear()`, `resize()`, `copy_region()`, `pixels_mut()`/`into_pixels()`, `MAX_CANVAS_DIMENSION` (10,000), `MAX_CANVAS_BYTES` (400 MB)
+  - `layer.rs`: `Layer` struct — `asset_id`, `pixels`, `blend_mode`, `opacity`, `z_order`, `offset_x/y`, `visible`, `set_pixel()`/`get_pixel()`, `apply_opacity_in_place()`, `fill()`, serde roundtrip
+  - `frame.rs`: `FrameBuffer` struct — `frame_index` + Canvas wrapper, `with_background()`, `from_canvas()`, `set_pixel()`/`get_pixel()`
+  - `pipeline.rs`: `CompositionPipeline` — deterministic z-order sorting (`(z_order, insertion_index)`), per-layer compositing with offset/opacity/blend, negative offset support, source/destination boundary clamping, invisible layer skip
+  - `validator.rs`: `CompositionValidator` — stateless pre-flight checks: `validate_composition()`, `validate_canvas()`, `validate_layer()`, `validate_blend_mode()`, `validate_dimensions()`, `validate_frame_index()`, layer count scaling (100/500/1000 layers)
+  - `compositor.rs`: `FrameComposer` — high-level API: `compose()`, `compose_with_background()`, `compose_into()`, `compose_unchecked()`, orchestrates Validator → Pipeline
+
+- **Production Hardening**:
+  - Fixed `blend_pixel()` bug: blended colors `br/bg/bb` were computed but Porter-Duff used raw source `sr/sg/sb` — now correctly uses blended colors
+  - Negative offset compositing with source/destination boundary clamping
+  - 10-run determinism tests for both `CompositionPipeline` and `FrameComposer`
+  - Architecture audit tests per module: no `unwrap()`, no `println!`, no `unsafe` in production code
+  - Stress tests: 100/500/1000 layers compose without error
+  - `FrameBuffer::default()` uses `Canvas::default()` (no panic on 0×0)
+  - `CompositionError` derives `PartialEq` + `Eq` for test assertions
+
+- **Bug Fix**:
+  - `blend_pixel()`: Porter-Duff "over" compositing was using raw source colors instead of blended colors for non-Normal blend modes. Multiply, Screen, Overlay, Darken, Lighten now produce correct output.
+
+- **Test Suite** — 226 Rust tests + 10 doc-tests in renderer-compositor, 1094+ total Rust tests across workspace
+
+---
+
+## [0.27.0] — 2026-07-22
+
+### Added — Rust Renderer Motion Engine Milestone 2.4 (TASK-023)
+
+- **renderer-motion Crate** — 7 modules, 292 Rust tests:
+  - `error.rs`: `MotionError` enum (10 variants: UnsupportedAnimationType, UnsupportedEasing, InvalidKeyframe, BrokenAnimationRange, DuplicateTimestamp, OutOfRange, TransformError, InvalidOpacity, NegativeScale, Internal) with `From<MotionError> for RenderError` (maps to ValidationError with stage="motion")
+  - `keyframe.rs`: `Keyframe<T>` generic struct, `KeyframeProperty` enum (Opacity, Position, Rotation, Scale, AnchorPoint, Crop, Visible) with `property_type()`, `KeyframePropertyType` enum, serde support
+  - `animation.rs`: `Animation` (AnimationType + keyframes + PropertyType), `AnimationType` enum (Linear, Static, EaseIn, EaseOut, EaseInOut, Bezier) with `from_name()` (case-insensitive, underscore-tolerant), `to_easing_function()`, `Display`
+  - `easing.rs`: `EasingFunction` with `evaluate()` (Linear/Static/EaseIn/EaseOut/EaseInOut/Bezier with clamping), `BezierControlPoints`, `from_name()`, deterministic monotonic output
+  - `interpolator.rs`: `Interpolator` — stateless keyframe interpolation with segment finding, linear/eased interpolation for all 7 property types (opacity f64, position f64×2, rotation f64, scale f64×2, anchor_point, crop, visible bool), time clamping before/after, error on empty animations
+  - `transform.rs`: `Transform` (translate_x/y, scale_x/y, rotation, opacity, visible, anchor_point, crop), `TransformMatrix` (column-vector affine: [a,b; c,d] + [e,f], `multiply()`, `apply_point()`, `from_transform()`), `CropRect`, `AnchorPoint`
+  - `motion.rs`: `MotionEngine` — stateless orchestrator with `evaluate()` (interpolate → merge → compose), `evaluate_at_frame()`, `compose()` (scale→rotate→translate compose order), `identity()` transform
+  - `validator.rs`: `MotionValidator` — `validate_animation()` (ascending timestamps, non-empty keyframes, no duplicates) and `validate_animation_set()` (property type uniqueness), `ValidationError` detail model
+
+- **Public API (frozen)**:
+  - `Transform`, `TransformMatrix`, `CropRect`, `AnchorPoint`
+  - `Keyframe<T>`, `KeyframeProperty`, `KeyframePropertyType`
+  - `Animation`, `AnimationType`, `EasingFunction`, `BezierControlPoints`
+  - `Interpolator::interpolate_property()`, `Interpolator::interpolate_transform()`
+  - `MotionEngine::evaluate()`, `MotionEngine::evaluate_at_frame()`, `MotionEngine::compose()`, `MotionEngine::identity()`
+  - `MotionValidator::validate_animation()`, `MotionValidator::validate_animation_set()`
+  - `MotionError` (10 variants), `From<MotionError> for RenderError`
+
+- **Production Hardening**:
+  - `TransformMatrix::from_transform(&Transform)` — builds affine matrix via scale→rotate→translate compose order
+  - Golden/snapshot tests — deterministic output for identity, translate, rotate 90/180, scale, scale+rotate, translate+rotate, nested compose, 1000-frame determinism, interpolation curves, matrix construction
+  - Performance/scale benchmarks — 10/100/1000/10000 objects with correctness verification, order-independence determinism, compose order
+  - Architecture audit tests — no forbidden patterns (TODO/FIXME/HACK/todo!/unimplemented!/println!) in production code, public types implement Debug+Clone, re-exports resolve
+  - All `Interpolator`, `MotionValidator`, `MotionEngine` structs implement `Debug`
+
+- **Test Suite** — 292 Rust tests + 10 doc-tests in renderer-motion, 868 total Rust tests across workspace
+  - Animation (creation, duration, time coverage, static, serde round-trip, type parsing, Display)
+  - Easing (all 6 modes, clamping, monotonicity, boundary values, determinism, FromStr parsing, Bezier defaults)
+  - Keyframe (construction, clone, all 7 property types, serde round-trip, property_type)
+  - Interpolator (all property types, time clamping, empty/mismatched errors, multi-segment, static/hold, determinism, 10x stability)
+  - Transform (default identity, custom values, CropRect, serde round-trip, JSON key order, TransformMatrix operations — identity, multiply, rotation 90/180/360, scaling, determinant, apply_point, from_transform for identity/translate/scale/rotate/composition)
+  - MotionEngine (evaluate at start/end/half/last, clamp before/after, empty returns identity, compose (empty/single/multiple translations/scales/rotations/opacity/visibility), deterministic 10x, 1000-frame animation, frame-based evaluation, ease_in/ease_out/ease_in_out, static animation, golden tests)
+  - Validator (valid/invalid animations, timestamps, property ranges — opacity [0,1], rotation finite, scale > 0, NaN/infinity, property type uniqueness, error variants, Display formatting)
+  - Architecture compliance (no unsafe, no unwrap in production, no println!, no TODO/FIXME across all 7 modules; Debug+Clone for all public types; re-exports resolve)
+  - Performance benchmarks (10→10000 objects, compose correctness, order independence)
+
+## [0.24.0] — 2026-07-22
+
+### Added — Rust Renderer Core Infrastructure Milestone 2.1 (TASK-023)
+
+- **Rust Workspace** (`renderer/`) — Cargo workspace with 10 member crates, edition 2021:
+  - `renderer-core`: Error hierarchy, project model, config, IPC, progress, deterministic JSON
+  - `renderer-cli`: Binary entry point with clap CLI (6 commands: --render, --validate, --inspect, --version, --health, --benchmark)
+  - 8 stub crates (timeline, image, motion, effects, subtitle, audio, encoder, exporter)
+
+- **renderer-core Crate** — 6 modules, 91 tests:
+  - `error.rs`: `RenderError` enum (9 variants: Validation, Asset, Timeline, Decode, Encode, Io, Ipc, Ffmpeg, Internal), `Display`, `Error` trait, `From<std::io::Error>`, helper methods (stage, path, exit_code, variant_name, process_exit_code)
+  - `project.rs`: Full AITL model (Project, Timeline, Scene, Track, Segment, Clip, CameraMotion, CameraKeyframe, Caption, WordTiming, CaptionStyle, Effect, TimeRange, RationalTime, Asset, RenderConfig, Resolution)
+  - `config.rs`: RuntimeConfig, RequestOptions, Request (IPC input), `from_request()` builder
+  - `progress.rs`: Stage enum (7 variants), ProgressReport, SuccessResult, ErrorResult, IpcOutput
+  - `ipc.rs`: stdin/stdout IPC (read_request, write_progress, write_result, write_error_and_exit, write_success_and_exit)
+  - `deterministic.rs`: Sorted-key JSON serialization (recursive key sorting, compact formatting)
+
+- **renderer-cli Crate** — 10 tests:
+  - Clap-based CLI with 6 flags (--render, --validate, --inspect, --version, --health, --benchmark)
+  - Health check (FFmpeg subprocess), tracing to stderr, version JSON output
+  - Skeleton render/validate/inspect handlers for M2.1
+
+- **Test Suite** — 101 Rust tests (91 core + 10 CLI), 2 doc-tests, all passing
+  - Architecture compliance (no unsafe, no unwrap in production, no TODO/FIXME/HACK)
+  - Deterministic behavior (JSON serialization, project model round-trip)
+  - Error hierarchy (construction, display, source chain, exit codes)
+  - IPC protocol (request parsing, progress output, result serialization)
+
+## [0.25.0] — 2026-07-22
+
+### Added — Rust Renderer Timeline Engine Milestone 2.2 (TASK-023)
+
+- **renderer-timeline Crate** — 5 modules, 212 Rust tests:
+  - `interpolation.rs`: `InterpolationMode` enum (Linear, Hold, EaseIn, EaseOut, EaseInOut) with `apply()`, `interpolate_f64()`, `interpolate_position()`, `FromStr`, serde (kebab-case), deterministic monotonic evaluation
+  - `segment.rs`: `TimelineSegment` — frame-accurate segment representation with frame coordinates, local frame mapping, normalized time, transition frames, z-order, asset references
+  - `schedule.rs`: `FrameSchedule`, `FrameEntry`, `ActiveSegment`, `SceneBoundary`, `TrackSchedule` — full frame schedule data model with IndexMap for deterministic iteration
+  - `frame_schedule.rs`: `FrameCursor` (range-aware iterator with seek, peek, reset) and `FrameRange` (bounded sub-range iteration)
+  - `builder.rs`: `TimelineBuilder::build(Project, RuntimeConfig) → FrameSchedule` with `TimelineValidator` (scene overlap detection, segment bounds validation, scene continuity, 10K segment safety limit)
+
+- **Test Suite** — 212 Rust tests + 2 doc-tests in renderer-timeline, 313 total Rust tests across workspace
+  - Timeline validation (empty project, scene overlaps, segment bounds, duplicate IDs, negative start)
+  - Frame schedule construction (empty, single scene, multi-scene, scene boundaries, local frames, FPS variants)
+  - Interpolation (all 5 modes, clamping, determinism, monotonicity, serialization, FromStr parsing)
+  - Cursor iteration (seek, range, peek, reset, determinism)
+  - Architecture compliance (no unsafe, no unwrap, no TODO/FIXME across all 5 modules)
+
+## [0.26.0] — 2026-07-22
+
+### Added — Rust Renderer Image Asset System Milestone 2.3 (TASK-023)
+
+- **renderer-image Crate** — 8 modules, 253 Rust tests:
+  - `error.rs`: `ImageError` enum (8 variants: Asset, Decode, Validation, Io, UnsupportedFormat, DimensionsOutOfBounds, CorruptedFile, Internal) with `From<image::ImageError>`, `From<ImageError> for RenderError`, thiserror derives
+  - `formats.rs`: `ImageFormat` (PNG, JPEG, WebP, BMP, TIFF) with magic-byte detection, extension detection, `to_image_format()`, MIME types, alpha support; `ColorSpace` (Luma, LumaAlpha, Rgb, Rgba, Bgr, Bgra) with `from_color_type()` mapping
+  - `metadata.rs`: `ImageMetadata` (width, height, format, color_space, has_alpha, file_size) with `from_dynamic_image()`, `from_file()`, aspect_ratio, pixel_count, rgba_byte_size, dimensions_valid, serde round-trip
+  - `decoder.rs`: `ImageDecoder` (file decode, bytes decode, format detection from extension and magic bytes), `DecodedImage` wrapping RgbaImage + metadata
+  - `cache.rs`: `ImageCache` (HashMap-based, keyed by asset_id, stale detection via file_size), `CacheEntry`, `CacheKey` (path + file_size)
+  - `resize.rs`: `ResizeEngine` with 4 modes (Fit, Fill, Stretch, Original) — center-crop for Fill, black-bar padding for Fit
+  - `validator.rs`: `ImageValidator` (existence, non-empty, format, header, dimensions) with file and bytes validation
+  - `loader.rs`: `ImageLoader` orchestrating validate → decode → cache → optional resize, with cache hit, staleness detection, batch loading
+
+- **Test Suite** — 253 Rust tests + 6 doc-tests in renderer-image, 566 total Rust tests across workspace
+  - Format detection (magic bytes, extension, all 5 formats, unknown, edge cases)
+  - Decoder (PNG/JPEG/BMP decode, pixel data integrity, metadata extraction, corrupt data, empty data, max dimensions)
+  - Cache (insert, get, remove, clear, staleness, overwrite, memory tracking, multiple assets)
+  - Resize (all 4 modes, aspect ratio preservation, zero dimensions, 1x1 image, content center preservation)
+  - Validator (file/bytes validation, non-existent, empty, corrupt, unsupported, dimensions, directory)
+  - Loader (load, cache hit, staleness re-decode, load_and_resize, load_bytes, batch loading, memory tracking)
+  - Error hierarchy (construction, Display, From conversions to RenderError, source chain)
+  - Serialization (serde round-trip for ImageFormat, ColorSpace, ResizeMode, ImageMetadata)
+  - Architecture compliance (no unsafe, no unwrap in production, no println!, no TODO/FIXME across all 8 modules)
+
+## [0.23.0] — 2026-07-22
+
+### Added — Rust Renderer Provider Milestone 1 Architecture & Subprocess Bridge (TASK-023)
+
+- **Rust Renderer Provider** (`src/docshort/renderer/providers/`) — Python↔Rust subprocess bridge:
+  - `base.py`: `RustProviderConfig` frozen dataclass (executable_path, timeout_seconds, search_paths, version_flag, health_flag, render_flag) + module constants
+  - `rust_provider.py`: `RustRendererProvider` implementing `RendererProvider` protocol:
+    - Executable discovery (explicit path → search_paths → system PATH, cached result)
+    - Executable validation (file existence check)
+    - Version detection (subprocess `--version` flag, stdout JSON parsing)
+    - Health check (subprocess `--health` flag, stdout JSON parsing)
+    - Render pipeline (stdin JSON → subprocess `--render` → stdout JSON, progress line extraction)
+    - Cancellation (`threading.Event`-based cancel/reset)
+    - Deterministic JSON serialization (sorted keys, compact separators)
+    - Multi-line stdout parsing (finds last valid JSON line, progress lines skipped)
+  - `__init__.py`: Package exports
+
+- **Test Suite** (`src/tests/test_renderer_rust_provider.py`) — 148 tests across 35 test classes:
+  - Constructor, RustProviderConfig frozen dataclass, config serialization (to_dict deterministic)
+  - Executable discovery (explicit path, search_paths, system PATH, caching, not-found)
+  - Executable validation (exists, missing file)
+  - Version detection (success, error, timeout, OS error)
+  - Health check (success, failure, timeout, OS error)
+  - Render (returns RendererResult, output path, total frames, duration, metadata, options)
+  - Subprocess errors (non-zero exit, file not found, OS error, cause preserved, stage metadata)
+  - JSON parsing (invalid JSON, cause preserved, response_parse stage)
+  - Timeout (provider error, cause preserved, correct stage)
+  - Cancellation (cancel event, prevents render, reset, is_cancelled property)
+  - Command construction (basic, with options, no options)
+  - Deterministic JSON (sorted keys, no whitespace, nested sorted keys)
+  - Progress callbacks (called, no callback, malformed line skipped, multiple lines)
+  - Error translation (OS errors → RendererProviderError, never leaks subprocess/timeout/OS/JSON errors)
+  - Deep copy (config, result metadata), immutability (frozen config, read-only executable)
+  - Architecture compliance (no forbidden imports, no mutable globals, no print, no TODO/FIXME/HACK)
+  - Public API (all methods/properties accessible), protocol compliance (satisfies RendererProvider)
+  - Edge cases (empty stderr, large options, unicode paths, missing fields, zero exit + error JSON, None config)
+  - Threading (cancel event thread-safe, cancel/reset from another thread)
+  - Metadata deep-copy (independence, dict independence)
+
+## [0.22.0] — 2026-07-22
+
+### Added — Template Manager Milestone 4 Production Readiness (TASK-016)
+
+- **Production Verification Test Suite** (`src/tests/test_template_production.py`) — 260 tests across 30 test classes:
+  - End-to-end integration (registration, validation, discovery, load, search, export round-trip)
+  - Discovery + loader integration (mixed format loading, metadata extraction, large collections)
+  - Search integration (text search, filtering, pagination)
+  - Import/export round-trip (YAML, JSON, all template types, large templates, special characters)
+  - Built-in template loading (all 13 presets, IDs, types, metadata, structure)
+  - Version compatibility (range validation, duplicates, schema checks)
+  - Registry consistency (instance isolation, concurrent reads, duplicate prevention, clear)
+  - Deterministic behavior (discovery ordering, search results, export, pagination)
+  - Serialization round-trip (all 7 template types: dataclass, dict, JSON, YAML, metadata, summary, collection)
+  - Deep-copy verification (every get_template/get_metadata returns independent copy)
+  - Object immutability (frozen dataclasses resist mutation)
+  - Performance benchmarks (100/500/1000 template load + search, all within thresholds)
+  - Architecture compliance (no forbidden imports, no mutable globals, no print statements, no TODO/FIXME/HACK, no file I/O in core)
+  - Public API stability (method signatures, property existence, return types)
+  - Regression tests (no side-effects, no hidden caches, no global state mutation)
+  - Large template collections (500 templates, 2000+ fields validated)
+  - Invalid input robustness (bad YAML, bad JSON, empty files, malformed data)
+
+### Added — Template Manager Milestone 3 Import/Export, Version Compatibility & Built-in Templates (TASK-016)
+
+- **Version Checker** (`src/docshort/templates/versioning.py`) — VersionChecker class, semver range validation using `packaging` library, npm-style caret (`^1.0.0`) and tilde (`~1.2.0`) specifier conversion to PEP 440, exact version matching, duplicate version detection, schema compatibility checking
+- **Template Import/Export** (`src/docshort/templates/import_export.py`) — TemplateImportExport class, YAML/JSON import from bytes/file, YAML/JSON export with deterministic sorted-key serialization, round-trip fidelity, pre-import validation, deep-copy isolation, auto-format detection from file extension
+- **Built-in Templates** (`src/docshort/templates/builtin/`) — 13 preset YAML templates (youtube-short, documentary, educational, motivational, storytelling, news, tutorial, product-review, podcast, cinematic, slideshow, presentation, blank), all with `source=builtin` and valid metadata/content
+- **BuiltinTemplates Manager** (`src/docshort/templates/builtin.py`) — BuiltinTemplates class, read-only discovery and loading of built-in presets, schema version compatibility checking, user templates override built-ins
+- **Template Manager Extended** (`src/docshort/templates/template_manager.py`) — Added import_template(), import_file(), export_template(), export_file(), validate_file() methods; wired TemplateImportExport component
+- **Package Exports Updated** (`src/docshort/templates/__init__.py`) — Added VersionChecker, TemplateImportExport, BuiltinTemplates to exports and sorted `__all__`
+- **Test Suite** (3 new test files, 131 new tests, 455 total for Template Manager):
+  - `test_template_import_export.py` — 50 tests: YAML/JSON import, file import, YAML/JSON export, file export, round-trip, validation, deep-copy isolation
+  - `test_template_versioning.py` — 38 tests: version parsing, compatibility checking, caret/tilde conversion, range checking, duplicate detection
+  - `test_template_builtin.py` — 43 tests: discovery, listing, metadata, loading, path resolution, integration
+
+- **Template Discovery** (`src/docshort/templates/discovery.py`) — TemplateDiscovery class, non-recursive filesystem scanning for YAML/JSON template files, metadata extraction, hidden file skipping, file size limits, multi-directory discovery, deterministic ordering, first-discovered-wins for duplicate IDs
+- **Template Loader** (`src/docshort/templates/loader.py`) — TemplateLoader class, YAML/JSON parsing via yaml.safe_load/json.loads, file loading with validation and registration, safe loading with error recording, directory batch loading, format detection from file extension
+- **Template Search Engine** (`src/docshort/templates/search_engine.py`) — TemplateSearchEngine class, case-insensitive text search across name/description/tags/author, structured filtering by type/source/tags/status/visibility/version range, pagination with limit/offset, deterministic result ordering
+- **Template Manager Extended** (`src/docshort/templates/template_manager.py`) — Added discover(), discover_from(), search(), search_text(), filter(), refresh() methods; wired Discovery, Loader, and SearchEngine components
+- **Package Exports Updated** (`src/docshort/templates/__init__.py`) — Added TemplateDiscovery, TemplateLoader, TemplateSearchEngine to exports and sorted `__all__`
+- **Test Suite** (3 new test files, 109 new tests, 324 total for Template Manager):
+  - `test_template_discovery.py` — 27 tests: directory scanning, file detection, YAML/JSON/mixed formats, hidden files, edge cases, idempotency
+  - `test_template_loader.py` — 25 tests: YAML/JSON parsing, file loading, safe loading, directory loading, error handling
+  - `test_template_search.py` — 45 tests: text search, structured queries, filtering, pagination, determinism, edge cases
+  - `test_template_manager.py` — 12 new tests: discover(), discover_from(), search(), search_text(), filter(), refresh() orchestration
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.22.0; TASK-016 M4 complete; 8273 total tests
+- `ROADMAP_STATUS.md` — Template Manager updated to Complete
+- `SESSION_LOG.md` — Session 034 (TASK-016 M4)
+
+### Added — Template Manager Milestone 1 Core Infrastructure (TASK-016)
+
+- **Template Models** (`src/docshort/templates/models.py`) — 5 enums (TemplateType, TemplateSource, TemplateStatus, TemplateVisibility, CompatibilityLevel), 7 frozen dataclasses (TemplateMetadata, Template, TemplateSummary, TemplateCollection, TemplateSearchQuery, TemplateSearchResult, TemplateValidationResult, TemplateValidationIssue), TemplateState (mutable), 10 module-level constants, ContentStructureByType mapping
+- **Template Exceptions** (`src/docshort/templates/exceptions.py`) — 7 exception classes (TemplateError base, TemplateNotFoundError, TemplateValidationError, TemplateDuplicateError, TemplateImportError, TemplateExportError, TemplateIOError, TemplateCompatibilityError), single `except TemplateError` catches all
+- **Template Validator** (`src/docshort/templates/validator.py`) — TemplateValidator class with 17 rule codes (TV-001 through TV-017), metadata validation, content validation, variables validation, examples validation, side-effect-free, deterministic
+- **Template Registry** (`src/docshort/templates/registry.py`) — TemplateRegistry class, instance-scoped in-memory storage, add/get/remove/has/clear/count/all_ids/all_states, by_type/by_source/by_tag filters, duplicate detection
+- **Template Manager** (`src/docshort/templates/template_manager.py`) — TemplateManager orchestration class, register/unregister/get_template/get_metadata/validate_template/list_templates/has/count/clear, config integration, deep-copy returns, side-effect-free validation
+- **Package Exports** (`src/docshort/templates/__init__.py`) — Sorted `__all__` with 35 public names
+- **Test Suite** (5 test files, 215 tests):
+  - `test_template_models.py` — 95 tests: enum values, frozen dataclasses, deep copy, deterministic serialization, architecture boundary checks
+  - `test_template_exceptions.py` — 35 tests: construction, hierarchy, catchable by base
+  - `test_template_validator.py` — 50 tests: all 17 rule codes, content/variables/examples validation, side-effect-free
+  - `test_template_registry.py` — 30 tests: CRUD, filters, duplicate detection, instance-scoped
+  - `test_template_manager.py` — 45 tests: orchestration, config, deep-copy isolation, deterministic listing, architecture compliance
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.22.0; TASK-016 M1 complete; 7773 total tests
+- `ROADMAP_STATUS.md` — Template Manager updated to Milestone 1
+- `SESSION_LOG.md` — Session 001 (TASK-016 M1)
+
+---
+
+## [0.21.0] — 2026-07-21
+
+### Added — Plugin Manager Production Readiness (TASK-015 Milestone 4)
+
+- **Production Test Suite** (`src/tests/test_plugin_production.py`) — 161 tests across 10 production verification test classes:
+  - `TestM4LifecycleOrchestration` (12 tests) — Full lifecycle: initialize → register → load → enable → disable → unload → shutdown. Covers lifecycle hooks, capability/dependency integration, health reports, unregistration, error recovery, and error-state shutdown behavior.
+  - `TestM4DeterministicBehavior` (9 tests) — Deterministic plugin ordering, capability lookup (100x repeat), dependency resolution, statistics output, empty-manager determinism, and consistent list output across calls.
+  - `TestM4FailureIsolation` (7 tests) — Invalid entry points don't corrupt registry, cascading failures don't spread, ERROR status isolation, error metadata preservation, clean unload after failure, health reports for failed plugins, multiple concurrent failures.
+  - `TestM4APIStability` (12 tests) — `__all__` exports match sorted expectations, all names importable, public method surface stable, PluginRegistration/PluginHealthReport immutability, all PluginStatus/PluginHealthStatus enum members present, no private attributes in `__all__`.
+  - `TestM4ThreadSafety` (8 tests) — Concurrent register, get, statistics, list_plugins, get_by_capability, and unregister from 8 threads simultaneously.
+  - `TestM4PerformanceBenchmarks` (5 tests) — Bulk registration (1000 plugins <500ms), capability lookup (100 plugins, 100 lookups <100ms), chain resolution, deterministic sorting (200 plugins), list operations.
+  - `TestM4SerializationRoundTrip` (10 tests) — PluginRegistration, PluginDescriptor, PluginHealthReport, PluginStatistics all survive to_dict/from_dict round-trips.
+  - `TestM4ObjectImmutability` (7 tests) — PluginRegistration/PluginDescriptor/PluginMetadata are frozen dataclasses; deep-copy independence; metadata shallow-referenced in `__post_init__`, deep-copied in `to_dict()`.
+  - `TestM4ArchitectureCompliance` (5 tests) — No forbidden imports (script_generator, ai_director, renderer, etc.), no `importlib` in plugin code, allowed imports only, `__all__` is sorted ASCII, no bare `except:`.
+  - `TestM4RegressionCriticalPaths` (16 tests) — Unregistered plugin health, double-load idempotent, disable-while-disabled, enable-while-enabled, bulk register + load, unregister nonexistent plugin, state transitions, metadata preservation through lifecycle, statistics accuracy, registrations snapshots, exception hierarchy correctness, architecture audit of production tests.
+  - `TestM4ExceptionHierarchy` (7 tests) — All 8 exception classes catchable by PluginManagerError, hierarchy verification, no stray exceptions.
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.21.0; TASK-015 Plugin Manager M4 complete; 7558 total tests
+- `ROADMAP_STATUS.md` — Plugin Manager updated to Milestone 4 (Complete)
+- `CHANGELOG.md` — This entry
+
+## [0.20.0] — 2026-07-21
+
+### Added — Plugin Manager Dependencies & Versioning (TASK-015 Milestone 3)
+
+- **Capability Registry** (`src/docshort/plugins/capability_registry.py`) — `CapabilityRegistry` class for capability-based plugin lookup. Methods: `register()`, `unregister()`, `unregister_capability()`, `get_by_capability()` (returns sorted plugin IDs), `get_all_capabilities()`, `has_capability()`, `has_plugin_capability()`, `clear()`, `count_plugins()`, `capability_types()`, `plugin_capabilities()`. Stores `CapabilityType → set[PluginID]` mapping. Deterministic ordering via `sorted()` on all lookups.
+- **Dependency Resolver** (`src/docshort/plugins/dependency_resolver.py`) — `PluginDependencyResolver` class for topological sort of plugin dependency graphs. Methods: `resolve()` (Kahn's algorithm with deterministic tie-breaking), `detect_cycles()` (DFS-based cycle detection), `get_load_order()` (subset-aware loading). Raises `PluginDependencyError` on missing/unknown/circular dependencies. `PluginDependencyResolverError` extends `PluginManagerError`.
+- **Updated Exceptions** (`src/docshort/plugins/exceptions.py`) — Added `PluginDependencyError` (with `dependency` attribute), `PluginCompatibilityError` (with `required`/`actual` attributes), `PluginIsolationError`. 8 exception classes total.
+- **Updated Manager** (`src/docshort/plugins/manager.py`) — `PluginManager` constructor now accepts `api_version: str | None` for version compatibility checking. New methods: `get_by_capability()` (delegates to CapabilityRegistry), `register_capabilities()` (bulk capability registration), `resolve_dependencies()` (delegates to PluginDependencyResolver), `check_compatibility()` (checks all registered plugins against host API version), `initialize()` / `shutdown()` lifecycle hooks. `_check_compatibility()` standalone helper uses `packaging.specifiers.SpecifierSet` for semver range parsing.
+- **Updated Exports** (`src/docshort/plugins/__init__.py`) — `__all__` expanded from 23 to 28 names: added `CapabilityRegistry`, `PluginDependencyResolver`, `PluginDependencyError`, `PluginCompatibilityError`, `PluginIsolationError`.
+
+- **Plugin Manager Tests** (2 new test files, ~116 new M3 tests):
+  - `test_capability_registry.py` — 49 tests: construction, register (single/multiple/duplicates), unregister, unregister_capability, get_by_capability (sorted, empty, non-existent), get_all_capabilities, has_capability, has_plugin_capability, clear, count_plugins, capability_types, plugin_capabilities, edge cases (many capabilities, re-register, single-plugin multi-capability)
+  - `test_dependency_resolver.py` — 54 tests: construction, resolve (linear/diamond/tree/empty/single/circular/self-ref), detect_cycles (single/diamond/chain/no-cycle), get_load_order (subset/all), missing/unknown dependencies, large graphs (100 plugins), architecture boundaries (no forbidden imports, no importlib, allowed imports only)
+  - Updated `test_plugin_manager.py` — ~13 new M3 tests: TestCapabilityLookup (single/multiple/non-existent), TestDependencyResolution (linear/empty/circular), TestVersionCompatibility (compatible/incompatible/no-version/unparseable), architecture boundaries for new files
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.20.0; TASK-015 Plugin Manager M3 complete; 7397 total tests
+- `ROADMAP_STATUS.md` — Plugin Manager updated to Milestone 3
+- `CHANGELOG.md` — This entry
+
+## [0.19.0] — 2026-07-21
+
+### Added — Plugin Manager Discovery & Loading (TASK-015 Milestone 2)
+
+- **Plugin Discovery** (`src/docshort/plugins/discovery.py`) — Filesystem scanning for plugin descriptors. `PluginDiscovery` class with `discover()`, `discover_all()`, `scan_directory()`. TOML parsing via `tomli`/`tomllib` compatibility shim. `_parse_toml()`, `_parse_descriptor_file()`, `_build_descriptor()`, `_sort_descriptors()` internal helpers. Discovers `plugin.toml` files, parses into `PluginDescriptor` objects, skips invalid descriptors with warnings, deterministic ordering (sorted by ID, then version). No plugin modules imported during discovery. Python 3.10+ compatible.
+- **Plugin Loading** (`src/docshort/plugins/loader.py`) — Importlib-based plugin module loading. `PluginLoader` class with `load()`, `load_all()`, `unload()`, `enable()`, `disable()`, `health_check()`. `_parse_entry_point()` for module:Class parsing. `_validate_plugin_class()` for concrete class + zero-arg `__init__` validation. `_validate_transition()` for lifecycle state machine enforcement. Uses `importlib.import_module()`, `time.perf_counter()` for load timing, `contextlib.suppress` for isolation. Lifecycle hooks: `initialize()` on enable, `shutdown()` on unload, `health_check()` for health reports. Plugin isolation: failures wrapped in error state, never crash the loader.
+- **Updated Models** (`src/docshort/plugins/models.py`) — Added `PluginHealthReport` (frozen dataclass: plugin_id, status, healthy, load_time_ms, error_message, memory_mb, capabilities, dependencies_met; with `to_dict()`/`from_dict()` roundtrip) and `CompatibilityReport` (frozen dataclass: plugin_id, compatible, required, actual, reason; with `to_dict()`/`from_dict()` roundtrip).
+- **Updated Registry** (`src/docshort/plugins/registry.py`) — Added `update_state(plugin_id, state)` method for modifying plugin state post-registration.
+- **Updated Manager** (`src/docshort/plugins/manager.py`) — Added discovery/loading delegation methods: `discover_from()`, `discover_all()`, `load()`, `load_all()`, `unload()`, `enable()`, `disable()`, `health()`, `health_all()`, `list_enabled()`. Delegates to `PluginDiscovery` and `PluginLoader` instances.
+- **Updated Exports** (`src/docshort/plugins/__init__.py`) — `__all__` expanded from 18 to 23 names: added `CompatibilityReport`, `PLUGIN_DESCRIPTOR_FILE`, `PluginDiscovery`, `PluginHealthReport`, `PluginLoader`, `validate_plugin_descriptor`.
+
+- **Plugin Manager Tests** (2 new test files, 1 new helper module, 120 new M2 tests):
+  - `test_plugin_discovery.py` — 42 tests: construction, discover (valid/empty/nonexistent/deterministic/sorted/invalid TOML), discover_all (multiple dirs/deduplication/sorting), scan_directory, TOML parsing, `_parse_descriptor_file`, `_build_descriptor` (capabilities/dependencies/tags), `_sort_descriptors`, integration (roundtrip/idempotent/complex TOML), constants, architecture boundaries (forbidden imports, no direct domain imports)
+  - `test_plugin_loader.py` — 78 tests: construction, `_parse_entry_point` (valid/single-level/invalid format), `_validate_plugin_class` (valid/abstract/protocol/required args), `_validate_transition` (all valid/invalid transitions), load (valid/module/class errors/load time/enabled flag/traceback/already-loaded), load_all, unload (shutdown hooks/failing shutdown), enable (initialize hooks/failing initialize), disable, health_check (hooks/failing hooks), lifecycle (full cycle/error isolation), architecture boundaries (importlib usage), edge cases (many loads/error isolation/concurrent loads)
+  - `test_valid_plugin.py` — 8 test plugin classes: `ValidPlugin`, `RequiresArgPlugin`, `LifecyclePlugin`, `HealthCheckPlugin`, `FailingShutdownPlugin`, `FailingInitializePlugin`, `FailingHealthCheckPlugin`, `AbstractPlugin`
+  - Updated `conftest.py` — Added `sys.path` insertion for `src/tests` to support importlib-based test plugin loading
+  - Updated `test_plugin_manager.py` — Modified `test_no_importlib_in_plugins` to exempt `loader.py` from the importlib ban
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.19.0; TASK-015 Plugin Manager M2 complete; 7281 total tests
+- `ROADMAP_STATUS.md` — Plugin Manager updated to Milestone 2
+- `CHANGELOG.md` — This entry
+
+## [0.18.0] — 2026-07-21
+
+### Added — Plugin Manager Core Infrastructure (TASK-015 Milestone 1)
+
+- **Plugin Manager Package** (`src/docshort/plugins/`) — Generic, domain-agnostic plugin infrastructure. Protocol-Deferred design: validates only concrete class and zero-arg `__init__`, NOT capability protocols. No singleton, no global registry, deterministic ordering.
+  - **Exception Hierarchy** (`src/docshort/plugins/exceptions.py`) — `PluginManagerError` base with `PluginValidationError` (with `field`, `plugin_id`), `PluginRegistrationError` (with `plugin_id`), `PluginLoadError` (with `plugin_id`, preserves `__cause__`), `PluginStateError` (with `plugin_id`). Clean hierarchy, documented attributes.
+  - **Immutable Models** (`src/docshort/plugins/models.py`) — `PluginStatus` enum (6 members: DISCOVERED, LOADED, ENABLED, DISABLED, ERROR, UNLOADED), `PluginCapabilityType` enum (10 members), `PluginMetadata` (frozen, 15 fields, `__post_init__` validation, `to_dict`/`from_dict`), `PluginCapability` (frozen, informational `protocol` field), `PluginDescriptor` (frozen, `to_metadata()` conversion), `PluginRegistration` (frozen), `PluginStatistics` (frozen), `PluginState` (mutable, `to_registration()` snapshot). All support deterministic serialization roundtrip. Metadata dict deep-copied to prevent aliasing.
+  - **Validator** (`src/docshort/plugins/validator.py`) — `validate_plugin_metadata()` with structural checks: required fields (non-empty), ID format (lowercase, hyphens/underscores, max 64 chars), version format (semver MAJOR.MINOR.PATCH, no leading zeros), entry point format (`module.path:ClassName`). `validate_plugin_descriptor()` converts descriptor to metadata bypassing `__post_init__` to produce proper `PluginValidationError`. `validate_plugin_registration()` checks status/error_message consistency. Capability types NOT validated (domain-specific, deferred to consumers).
+  - **Registry** (`src/docshort/plugins/registry.py`) — `PluginRegistry` class with `register()`, `unregister()`, `get()`, `contains()`, `all_plugins()` (deterministic sorted by ID), `count()`, `clear()`, `statistics()`, `sorted_ids()`, `registrations()`, `ids_by_status()`. Thread-safe registration, raises `PluginRegistrationError` on duplicates.
+  - **Manager** (`src/docshort/plugins/manager.py`) — `PluginManager` orchestration class with `register()`, `unregister()`, `get()`, `list_plugins()`, `statistics()`, `clear()`, `contains()`, `count()`, `registrations()`, `list_by_status()`, `validate_registration()`. Delegates to `PluginRegistry` for storage, runs full validation pipeline on register.
+  - **Module Exports** (`src/docshort/plugins/__init__.py`) — `__all__` sorted alphabetically with 18 names covering all public types.
+
+- **Plugin Manager Tests** (4 test files, 249 tests):
+  - `test_plugin_models.py` — 73 tests: enums (PluginStatus, PluginCapabilityType), PluginMetadata (construction, validation, immutability, serialization, round-trip, deep copy), PluginCapability, PluginDescriptor (to_metadata, serialization), PluginRegistration, PluginStatistics, PluginState (mutable fields, to_registration), architecture boundaries (AST-based forbidden imports for all 5 source files), module exports
+  - `test_plugin_validator.py` — 57 tests: validate_plugin_metadata (required fields, ID format, version format, entry point format, error attributes), validate_plugin_descriptor (empty fields, invalid ID, error propagation), validate_plugin_registration (status consistency, error_message rules, metadata delegation), edge cases (all optional fields, first-failure semantics)
+  - `test_plugin_registry.py` — 53 tests: register/unregister/get/contains/all_plugins/count/clear/sorted_ids/statistics/registrations/ids_by_status, deterministic ordering (100x identical), object identity, edge cases
+  - `test_plugin_manager.py` — 66 tests: full manager API, exception hierarchy, architecture boundaries (forbidden imports, no importlib, no singleton), public API, repeated calls, clear, statistics
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.18.0; TASK-015 Plugin Manager M1 complete; 7161 total tests
+- `ROADMAP_STATUS.md` — Plugin Manager updated to Milestone 1
+- `CHANGELOG.md` — This entry
+
+## [0.17.0] — 2026-07-21
+
+### Added — AITL Validator Production Hardening (TASK-013 Milestone 4)
+
+- **AITL Validator Production Verification** (`src/docshort/validate/`) — Milestone 4: production hardening, performance benchmarks, full documentation
+  - `test_validate_milestone4.py` — 175 new production verification tests covering:
+    - Summary statistics: aggregation correctness, by_severity/by_category/by_module sums, sorted keys, frozen dataclass (20 tests)
+    - validated_items and checked_rules tracking across all modes (15 tests)
+    - schema_version detection for all variants (10 tests)
+    - Execution timing accuracy (5 tests)
+    - End-to-end validation: full AITL through all stages, typed models, convenience functions (15 tests)
+    - Large document performance: 50/100 scenes, 200+ segments, <5s validation (10 tests)
+    - Plugin hooks: add_stage with start/end/before/after, error handling, ordering (15 tests)
+    - Error propagation: exception hierarchy, catchability, I/O errors (10 tests)
+    - Public API contract: __all__ sorted, complete, importable (9 tests)
+    - Module docstring verification (3 tests)
+    - No TODO/FIXME/HACK in source files (5 tests)
+    - Architecture audit: forbidden imports for ALL modules (10 tests)
+    - Determinism: 10x/50x/100x identical reports (8 tests)
+    - Export readiness edge cases for each level (11 tests)
+    - Object counts correctness (8 tests)
+    - Full regression: Milestone 1-3 stages still working (15 tests)
+
+### Changed
+
+- `CURRENT_STATE.md` — Updated to v0.17.0; TASK-013 AITL Validator Milestone 4 complete; 6912 total tests
+- `ROADMAP_STATUS.md` — AITL Validator updated to Complete (TASK-013)
+- `CHANGELOG.md` — This entry
+
+## [0.16.0] — 2026-07-21
 
 ### Added — Renderer Frame Composition Engine (TASK-022 Milestone 3)
 

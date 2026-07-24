@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.16.0
-**Sprint:** 4
-**Milestone:** Renderer Python Module Milestone 3
+**Version:** 0.29.0
+**Sprint:** 5
+**Milestone:** TASK-023 Rust Renderer M2.5 IPC & CLI Complete
 
 ## Completed
 
@@ -31,7 +31,7 @@
   - Milestone 12B: Multi-Effect Track Verification (66 tests, round-robin effect distribution, architecture compliance)
   - Milestone 12C: Production Readiness & Integration (105 tests: 48 integration, 47 error propagation, 10 performance benchmarks)
 
-### Sprint 4 — Scene Planner, Cache System, AI Director, Workflow Engine & Renderer
+### Sprint 4 — Scene Planner, Cache System, AI Director, Workflow Engine, Renderer, Plugin Manager & Template Manager
 - TASK-020: Scene Planner — 5 source modules, 3 providers, 330+ tests
   - Milestone 3A: Prompt Builder & Response Parser (ScenePromptBuilder, SceneResponseParser, 177 tests)
   - Milestone 3B: LLM Provider Implementations (OllamaProvider, OpenAIProvider, GeminiProvider, 263 tests)
@@ -51,13 +51,36 @@
   - Milestone 1: Python control interface (exceptions, models, RendererProvider protocol, validator, Renderer orchestration class)
   - Milestone 2: Asset Loader Subsystem (asset exceptions, asset models, asset validator, asset loader; 239 tests)
   - Milestone 3: Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer; 225 tests)
+- TASK-013 (AITL Validator): Milestones 1, 2, 3 & 4 (14 source modules, 175+ tests)
+  - Milestone 1: Core infrastructure, pipeline & project validation (exceptions, models, RuleRegistry, ValidationPipeline, ProjectStage, StructureStage)
+  - Milestone 2: Workflow, Script, Scene, Timeline & Narration stages (WorkflowStage, ScriptStage, SceneStage, TimelineStage, NarrationStage)
+  - Milestone 3: Asset, Renderer, Cross-Reference & Export stages (AssetStage, RendererStage, CrossReferenceStage, ExportStage)
+  - Milestone 4: Production hardening (175 verification tests: summary statistics, determinism 100x, performance <5s, plugin hooks, architecture audit, API contract, regression)
+- TASK-015: Plugin Manager — Milestones 1, 2, 3, 4 (10 source modules, 592 tests)
+  - Milestone 1: Core Infrastructure (exceptions, models, validator, registry, manager; 249 tests)
+  - Milestone 2: Discovery & Loading (discovery, loader, PluginHealthReport, CompatibilityReport; 120 tests)
+  - Milestone 3: Dependencies & Versioning (capability_registry, dependency_resolver, version compat, lifecycle hooks; 116 tests)
+  - Milestone 4: Production Readiness (lifecycle orchestration, deterministic behavior, failure isolation, API stability, thread safety, performance, serialization, architecture compliance; 161 tests)
+- TASK-016: Template Manager — Complete (12 source modules, 715 tests)
+  - Milestone 1: Core Infrastructure (models, exceptions, validator, registry, template_manager; 215 tests)
+  - Milestone 2: Discovery, Loading & Search (discovery, loader, search_engine, extended template_manager; 109 new tests)
+  - Milestone 3: Import/Export, Version Compatibility & Built-in Templates (versioning, import_export, builtin, 13 built-in YAML templates; 131 new tests)
+  - Milestone 4: Production Readiness (260 verification tests: end-to-end, architecture audit, performance benchmarks, determinism, immutability, serialization, API stability, regression)
+- TASK-023: Renderer (Rust) — Milestones 1, 2.1, 2.2, 2.3, 2.4, 2.5 & 2.6 (11 Rust crates, ~1367+ Rust tests + 148 Python tests)
+  - Milestone 1: Architecture & Subprocess Bridge (RustProviderConfig, RustRendererProvider, 148 Python tests)
+  - Milestone 2.1: Rust Core Infrastructure (Cargo workspace, renderer-core: error/project/config/ipc/progress/deterministic, renderer-cli: clap CLI, 8 stub crates, 101 Rust tests + 2 doc-tests)
+  - Milestone 2.2: Timeline & Frame Scheduler (renderer-timeline: interpolation, segment, schedule, frame_schedule, builder; TimelineBuilder, TimelineValidator, 212 Rust tests)
+  - Milestone 2.3: Image Asset System (renderer-image: error, formats, metadata, decoder, cache, resize, validator, loader; ImageDecoder, ImageCache, ResizeEngine, ImageValidator, ImageLoader; 253 Rust tests + 6 doc-tests)
+  - Milestone 2.4: Motion Engine (renderer-motion: error, keyframe, animation, easing, interpolator, transform, motion, validator; MotionEngine, Interpolator, MotionValidator, TransformMatrix, 292 Rust tests + 10 doc-tests; production hardening with golden tests, benchmarks, architecture audit, public API frozen)
+  - Milestone 2.5: IPC & CLI (renderer-cli: full render pipeline orchestration, 8-stage pipeline, `which` crate FFmpeg detection, 27 unit tests + 29 integration tests + 7 golden snapshot tests + criterion benchmarks)
+  - Milestone 2.6: Production Hardening (pending)
 
 ## Current Task
 
-TASK-022 Milestone 3 Complete — Renderer Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer) implemented and verified with 225 tests. All quality gates pass: 671/671 tests, ruff check clean, ruff format clean, mypy --strict clean.
+TASK-023 Milestone 2.5 Complete — Rust Renderer IPC & CLI. renderer-cli crate fully implemented: 8-stage render pipeline orchestration (Parse → Validate → Assets → Schedule → Render → Encode → Mux → Verify), `which` crate FFmpeg detection, Clap CLI with 6 commands, stdin/stdout JSON IPC. 27 unit tests, 29 integration tests, 7 golden snapshot tests, 6 criterion benchmarks. renderer-effects clippy fix applied. Supporting crates: renderer-compositor (226 tests), renderer-effects (273 tests). ~1367+ total Rust tests across workspace, all passing. Clippy clean, rustfmt clean.
 
 ## Current Sprint
-Sprint 4
+Sprint 5
 
 Completed:
 ✅ TASK-020 Scene Planner (Milestones 3A, 3B, 4)
@@ -66,16 +89,22 @@ Completed:
 ✅ TASK-017 Workflow Engine (Milestones 1, 2, 3, 4)
 ✅ TASK-021 TTS / Narration (Milestones 1, 2, 3, 4)
 ✅ TASK-022 Renderer Python Module (Milestones 1, 2, 3)
+✅ TASK-015 Plugin Manager (Milestones 1, 2, 3, 4)
+✅ TASK-016 Template Manager (Milestones 1, 2, 3, 4)
+✅ TASK-023 Renderer (Rust) — Milestone 1: Architecture & Subprocess Bridge
+✅ TASK-023 Renderer (Rust) — Milestone 2.1: Rust Core Infrastructure
+✅ TASK-023 Renderer (Rust) — Milestone 2.2: Timeline & Frame Scheduler
+✅ TASK-023 Renderer (Rust) — Milestone 2.3: Image Asset System
+✅ TASK-023 Renderer (Rust) — Milestone 2.4: Motion Engine
+✅ TASK-023 Renderer (Rust) — Milestone 2.5: IPC & CLI
+⬜ TASK-023 Renderer (Rust) — Milestone 2.6: Production Hardening (pending)
 
 ## Next Tasks
 
 | Task | Module | Sprint | Priority | Dependencies |
 |---|---|---|---|---|
-| TASK-015 | Plugin Manager | Sprint 3 | Medium | TASK-007, TASK-008 |
-| TASK-016 | Template Manager | Sprint 3 | Medium | TASK-007 |
 | TASK-019 | Script Generator | Sprint 4 | High | TASK-018, TASK-013B |
-| TASK-023 | Renderer (Rust) | Sprint 6+ | High | TASK-022 M3 |
-| TASK-023 | Renderer (Rust) | Sprint 6+ | High | TASK-013B |
+| TASK-023 | Renderer (Rust) M2+ | Sprint 6+ | High | TASK-022 M3 |
 | TASK-024 | Motion Engine | Sprint 6+ | High | None |
 | TASK-025 | Camera Engine | Sprint 6+ | High | TASK-026 |
 | TASK-026 | Effects Engine | Sprint 6+ | Medium | None |
@@ -88,15 +117,20 @@ Completed:
 
 | Metric | Value |
 |---|---|
-| Source files | 129 |
-| Source code | ~2.5 MB |
-| Test files | 67 |
-| Test code | ~2.1 MB |
-| Total tests | 6,206 |
-| Test pass rate | 100% |
+| Python source files | 143 |
+| Python source code | ~2.8 MB |
+| Python test files | 77 |
+| Python test code | ~2.5 MB |
+| Python tests | 8,421 |
+| Python test pass rate | 100% |
+| Rust source files | 14 (11 implementation + 3 stubs) |
+| Rust tests | ~1367+ + 31 doc-tests |
+| Rust test pass rate | 100% |
 | Lint (ruff) | All checks passed |
+| Lint (clippy) | All checks passed |
+| Format (rustfmt) | All formatted |
 | Type check (mypy --strict) | 0 errors |
-| Language | Python 3.10+ |
+| Language | Python 3.10+ / Rust 2021 |
 
 ## Known Issues
 

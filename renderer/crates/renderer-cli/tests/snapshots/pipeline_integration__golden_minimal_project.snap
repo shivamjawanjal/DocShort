@@ -1,0 +1,22 @@
+---
+source: crates/renderer-cli/tests/pipeline_integration.rs
+assertion_line: 823
+expression: json
+---
+{
+  "aitl_schema": "1.0",
+  "timeline": {
+    "scenes": []
+  },
+  "assets": [],
+  "render": {
+    "fps": 24,
+    "resolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "video_codec": "h264",
+    "audio_codec": "aac",
+    "quality": "high"
+  }
+}

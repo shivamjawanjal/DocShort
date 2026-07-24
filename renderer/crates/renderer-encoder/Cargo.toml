@@ -1,0 +1,13 @@
+[package]
+name = "renderer-encoder"
+description.workspace = true
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+renderer-core = { path = "../renderer-core" }
+tracing.workspace = true
+which.workspace = true
+tempfile.workspace = true

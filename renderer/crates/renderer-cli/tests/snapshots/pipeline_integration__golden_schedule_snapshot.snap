@@ -1,0 +1,16 @@
+---
+source: crates/renderer-cli/tests/pipeline_integration.rs
+assertion_line: 906
+expression: json
+---
+{
+  "boundaries": 1,
+  "first_entry_scene": "scene-1",
+  "fps": 24.0,
+  "last_entry_scene": "scene-1",
+  "segments": 1,
+  "total_frames": 48,
+  "tracks": [
+    "track-1"
+  ]
+}

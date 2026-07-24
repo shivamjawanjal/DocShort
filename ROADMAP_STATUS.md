@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-20 (Sprint 4 — Renderer Python Module M3 Complete)
+**Last Updated:** 2026-07-24 (Sprint 5 — Rust Renderer M2.5 IPC & CLI Complete)
 
 ---
 
@@ -25,10 +25,10 @@
 | Asset Manager | ✅ Complete | TASK-011 | State machine, URI resolution, checksums, 184 tests |
 | Timeline Engine | ✅ Complete | TASK-012 | Specification + implementation complete |
 | Timeline Generator | ✅ Complete | TASK-013/013B | 14 source modules, 316+ tests, production-ready (Milestones 12A/12B/12C) |
-| AITL Validator | ⬜️ Pending | TASK-013 | No dependencies, can start Sprint 3 |
+| AITL Validator | ✅ Complete | TASK-013 | 14 source modules, 175+ tests, production-ready (M1-M4: core, stages, assets, hardening) |
 | Cache System | ✅ Complete | TASK-014 | 7 source modules, 267 tests (M1 + M2) |
-| Plugin Manager | ⬜️ Pending | TASK-015 | Depends on Configuration, Logging |
-| Template Manager | ⬜️ Pending | TASK-016 | Depends on Configuration |
+| Plugin Manager | ✅ Complete | TASK-015 | 10 source modules, 592 tests (M1: core; M2: discovery/loader; M3: dependencies/versioning; M4: production readiness) |
+| Template Manager | ✅ Complete | TASK-016 | 12 source modules, 715 tests (M1: core infrastructure; M2: discovery, loading, search; M3: import/export, versioning, built-in templates; M4: production readiness) |
 | Workflow Engine | ✅ Complete | TASK-017 | 4 source modules, 569 tests (M1 + M2 + M3 + M4: orchestration, checkpoints, resume & recovery, production readiness) |
 | AI Director | ✅ Milestone 2 | TASK-018 | 4 source modules, 328 tests (M1: public API, M2: orchestration pipeline, progress, cancellation, determinism) |
 | Script Generator | ⬜️ Pending | TASK-019 | Depends on AI Director, Timeline Generator |
@@ -40,7 +40,7 @@
 | Component | Status | Task | Notes |
 |---|---|---|---|
 | Renderer Python Module | ✅ Milestones 1, 2, 3 | TASK-022 | Python control interface + Asset Loader subsystem + Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer, 671 tests) |
-| Renderer (Rust) | ⬜️ Pending | TASK-023 | Depends on all Python pipeline modules |
+| Renderer (Rust) | ✅ Milestones 1, 2.1, 2.2, 2.3, 2.4, 2.5 | TASK-023 | Architecture & subprocess bridge (M1: 148 Python tests) + Core infrastructure (M2.1: renderer-core, renderer-cli, 101 Rust tests) + Timeline & Frame Scheduler (M2.2: renderer-timeline, 212 Rust tests) + Image Asset System (M2.3: renderer-image, 253 Rust tests) + Motion Engine (M2.4: renderer-motion, 292 Rust tests) + IPC & CLI (M2.5: renderer-cli orchestration, 27 unit tests + 29 integration tests + 7 golden tests + benchmarks) + Compositor (226 tests) + Effects Engine (273 tests) — M2.6 Production Hardening pending |
 | Motion Engine | ⬜️ Pending | TASK-024 | Pure Rust, no Python dependencies |
 | Camera Engine | ⬜️ Pending | TASK-025 | Pure Rust |
 | Effects Engine | ⬜️ Pending | TASK-026 | Pure Rust |
@@ -85,7 +85,7 @@
 | Sprint 1 | Specifications & Architecture | ✅ Complete |
 | Sprint 2 | Foundation Modules | ✅ Complete |
 | Sprint 3 | Timeline Engine + Generator (Production-Ready) | ✅ Complete |
-| Sprint 4 | AI Services + Workflow Engine (Director, Script, Scene Planner, TTS, Workflow) | ✅ In Progress |
-| Sprint 5 | Rendering Foundation | ⬜️ Planned |
+| Sprint 4 | AI Services + Workflow Engine + Plugin Manager + Renderer (Rust M1) (Director, Script, Scene Planner, TTS, Workflow, Plugins, Rust Provider) | ✅ Complete |
+| Sprint 5 | Rendering Foundation (Rust Core Infrastructure) | 🟡 In Progress |
 | Sprint 6–7 | Media Backend | ⬜️ Planned |
 | Sprint 8–9 | Integration & Polish | ⬜️ Planned |

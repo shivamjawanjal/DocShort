@@ -1,0 +1,28 @@
+metadata:
+  id: "podcast"
+  name: "Podcast"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Audio podcast format with conversational structure"
+  schema_version: ">=1.0.0"
+  tags:
+    - podcast
+    - audio
+    - conversation
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "conversational"
+  scene_count_min: 1
+  scene_count_max: 5
+  target_duration_seconds: 2400
+  structure: "intro-discussion-outro"

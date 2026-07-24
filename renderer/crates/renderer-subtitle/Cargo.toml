@@ -1,0 +1,13 @@
+[package]
+name = "renderer-subtitle"
+description.workspace = true
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+renderer-core = { path = "../renderer-core" }
+ab_glyph.workspace = true
+tracing.workspace = true
+serde.workspace = true

@@ -1,0 +1,28 @@
+metadata:
+  id: "youtube-short"
+  name: "YouTube Short"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Short-form vertical video optimized for YouTube Shorts"
+  schema_version: ">=1.0.0"
+  tags:
+    - short-form
+    - youtube
+    - 60-second
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "energetic"
+  scene_count_min: 1
+  scene_count_max: 5
+  target_duration_seconds: 60
+  structure: "hook-payoff-cta"

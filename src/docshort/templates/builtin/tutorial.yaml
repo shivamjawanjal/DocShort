@@ -1,0 +1,28 @@
+metadata:
+  id: "tutorial"
+  name: "Tutorial"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Step-by-step how-to guide for hands-on learning"
+  schema_version: ">=1.0.0"
+  tags:
+    - tutorial
+    - how-to
+    - step-by-step
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "step-by-step"
+  scene_count_min: 4
+  scene_count_max: 12
+  target_duration_seconds: 900
+  structure: "intro-practice-summary"

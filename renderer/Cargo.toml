@@ -1,26 +1,44 @@
-[package]
-name = "renderer"
+[workspace]
+resolver = "2"
+members = [
+    "crates/renderer-core",
+    "crates/renderer-cli",
+    "crates/renderer-timeline",
+    "crates/renderer-image",
+    "crates/renderer-motion",
+    "crates/renderer-compositor",
+    "crates/renderer-effects",
+    "crates/renderer-subtitle",
+    "crates/renderer-audio",
+    "crates/renderer-encoder",
+    "crates/renderer-exporter",
+]
+
+[workspace.package]
 version = "0.1.0"
-edition = "2024"
-description = "DocShort AI — Rust rendering engine"
+edition = "2021"
 authors = ["Shivam Jawanjal"]
 license = "MIT"
+description = "DocShort AI — Rust rendering engine"
 
-[dependencies]
+[workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
 clap = { version = "4", features = ["derive"] }
 rayon = "1"
 image = "0.25"
 ab_glyph = "0.2"
-libc = "0.2"
-walkdir = "2"
-
-[dev-dependencies]
+uuid = { version = "1", features = ["v4"] }
+indexmap = { version = "2", features = ["serde"] }
+once_cell = "1"
+which = "7"
+num_cpus = "1"
 tempfile = "3"
-
-[build-dependencies]
-cc = "1"
+insta = "1"
+criterion = { version = "0.5", features = ["html_reports"] }
 
 [profile.release]
 opt-level = 3

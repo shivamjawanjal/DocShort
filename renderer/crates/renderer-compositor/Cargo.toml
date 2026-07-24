@@ -1,0 +1,15 @@
+[package]
+name = "renderer-compositor"
+description = "Deterministic frame compositor — combines timeline, motion, and assets into RGBA frames"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+renderer-core = { path = "../renderer-core" }
+renderer-motion = { path = "../renderer-motion" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

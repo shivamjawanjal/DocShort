@@ -1,11 +1,19 @@
 """Shared test fixtures for DocShort AI."""
 
-import pytest
+import pathlib
+import sys
+
+# Ensure tests directory is on sys.path so importlib can find test plugin modules.
+_TESTS_DIR = str(pathlib.Path(__file__).resolve().parent)
+if _TESTS_DIR not in sys.path:
+    sys.path.insert(0, _TESTS_DIR)
+
+import pytest  # noqa: E402
 
 
 @pytest.fixture
 def minimal_aitl() -> dict:
-    """Returns a minimal valid AITL document."""
+    """Return a minimal valid AITL document."""
     return {
         "aitl_schema": "Project.1",
         "timeline": {
@@ -16,7 +24,7 @@ def minimal_aitl() -> dict:
 
 @pytest.fixture
 def three_scene_aitl() -> dict:
-    """Returns a 3-scene AITL document."""
+    """Return a 3-scene AITL document."""
     return {
         "aitl_schema": "Project.1",
         "metadata": {"topic": "Test", "duration": 30, "tone": "educational"},

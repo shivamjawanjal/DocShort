@@ -22,14 +22,10 @@ from typing import Any
 
 import pytest
 
-from docshort.validate import AITLValidator, ValidationMode, ValidationStatus, ExportReadiness
-from docshort.validate.aitl_validator import validate_validation_request
+from docshort.validate import AITLValidator, ExportReadiness, ValidationMode, ValidationStatus
 from docshort.validate.exceptions import ValidationIOError, ValidationRequestError
-from docshort.validate.models import (
-    AITLProject,
-    ValidationRequest,
-)
-
+from docshort.validate.models import AITLProject, ValidationRequest
+from docshort.validate.validator import validate_validation_request
 
 # ===================================================================
 # Helper factories
@@ -48,10 +44,12 @@ def _make_scene_aitl(scene_count: int = 3) -> dict[str, Any]:
     """AITL document with N scenes."""
     scenes = []
     for i in range(scene_count):
-        scenes.append({
-            "id": f"scene-{i}",
-            "tracks": [],
-        })
+        scenes.append(
+            {
+                "id": f"scene-{i}",
+                "tracks": [],
+            }
+        )
     return {
         "aitl_schema": "Project.1",
         "timeline": {"scenes": scenes},
@@ -91,6 +89,14 @@ def _make_full_aitl() -> dict[str, Any]:
                 },
             ],
         },
+        "render": {
+            "video_codec": "h264",
+            "audio_codec": "aac",
+            "container": "mp4",
+            "width": 1920,
+            "height": 1080,
+            "fps": 30.0,
+        },
     }
 
 
@@ -98,6 +104,7 @@ class FakeTypedModel:
     """Simulates a typed AITLProject model with to_dict()."""
 
     def __init__(self, data: dict[str, Any]) -> None:
+        """Initialize with data dict."""
         self._data = data
 
     def to_dict(self) -> dict[str, Any]:
@@ -120,12 +127,15 @@ class TestAITLValidatorConstructor:
     def test_custom_registry(self) -> None:
         """Custom registry is used instead of default."""
         from docshort.validate.rules import RuleRegistry
+
         custom = RuleRegistry()
         v = AITLValidator(rule_registry=custom)
         assert v.rule_registry is custom
         # Custom registry is empty — but default pipeline still registers rules
         # Actually, the custom registry is passed to stages which register their rules
-        assert v.rule_registry.count() == 9  # ProjectStage(3) + StructureStage(6)
+        # M1: Project(3)+Structure(6), M2: Workflow(2)+Script(3)+Scene(3)+Timeline(5)+Narration(3)
+        # M3: Asset(5)+Renderer(5)+CrossReference(3)+Export(3) = 41 total
+        assert v.rule_registry.count() == 41
 
     def test_rule_registry_property(self) -> None:
         """rule_registry property returns the registry."""
@@ -156,7 +166,6 @@ class TestValidateValidationRequest:
 
     def test_none_project_raises(self) -> None:
         """None project in request raises."""
-        req = ValidationRequest(project={"key": "val"})  # placeholder
         # Can't set project to None after construction (frozen)
         # Test via a different path
         with pytest.raises(ValueError):
@@ -237,11 +246,11 @@ class TestValidateProject:
     """validate_project() public API."""
 
     def test_minimal_valid(self) -> None:
-        """Minimal valid project returns WARN (missing metadata)."""
+        """Minimal valid project returns FAIL (missing renderer config)."""
         v = AITLValidator()
         report = v.validate_project(_make_minimal_aitl())
-        assert report.status == ValidationStatus.WARN
-        assert report.export_ready == ExportReadiness.RENDERABLE
+        assert report.status == ValidationStatus.FAIL
+        assert report.export_ready == ExportReadiness.NOT_READY
 
     def test_full_valid(self) -> None:
         """Full valid project with metadata returns PASS."""
@@ -306,7 +315,10 @@ class TestValidateFile:
         """Validate a valid AITL JSON file."""
         v = AITLValidator()
         with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".aitl.json", delete=False, encoding="utf-8",
+            mode="w",
+            suffix=".aitl.json",
+            delete=False,
+            encoding="utf-8",
         ) as f:
             json.dump(_make_minimal_aitl(), f)
             f.flush()
@@ -327,7 +339,10 @@ class TestValidateFile:
         """Invalid JSON raises ValidationIOError."""
         v = AITLValidator()
         with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".json", delete=False, encoding="utf-8",
+            mode="w",
+            suffix=".json",
+            delete=False,
+            encoding="utf-8",
         ) as f:
             f.write("not valid json")
             f.flush()
@@ -342,7 +357,10 @@ class TestValidateFile:
         """validate_path delegates to validate_file."""
         v = AITLValidator()
         with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".aitl.json", delete=False, encoding="utf-8",
+            mode="w",
+            suffix=".aitl.json",
+            delete=False,
+            encoding="utf-8",
         ) as f:
             json.dump(_make_minimal_aitl(), f)
             f.flush()
@@ -356,8 +374,12 @@ class TestValidateFile:
     def test_convenience_validate_file(self) -> None:
         """Top-level validate_file convenience function."""
         from docshort.validate import validate_file
+
         with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".aitl.json", delete=False, encoding="utf-8",
+            mode="w",
+            suffix=".aitl.json",
+            delete=False,
+            encoding="utf-8",
         ) as f:
             json.dump(_make_minimal_aitl(), f)
             f.flush()
@@ -406,6 +428,7 @@ class TestValidateBytes:
     def test_convenience_validate_bytes(self) -> None:
         """Top-level validate_bytes convenience function."""
         from docshort.validate import validate_bytes
+
         data = json.dumps(_make_minimal_aitl()).encode("utf-8")
         report = validate_bytes(data)
         assert report.status is not None
@@ -466,11 +489,13 @@ class TestProjectStage:
     def test_partial_metadata_triggers_warning(self) -> None:
         """Partial metadata with some fields missing triggers P-003."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "metadata": {"title": "Only Title"},
-            "timeline": {"scenes": []},
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "metadata": {"title": "Only Title"},
+                "timeline": {"scenes": []},
+            }
+        )
         p003_codes = {i.path.split("/")[-1] for i in report.issues if i.code == "P-003"}
         # Should warn about missing fields: author, description, created_at, export_readiness
         assert "author" in p003_codes or len(p003_codes) > 0
@@ -478,11 +503,13 @@ class TestProjectStage:
     def test_none_metadata_value_p003(self) -> None:
         """None metadata field triggers P-003."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "metadata": None,
-            "timeline": {"scenes": []},
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "metadata": None,
+                "timeline": {"scenes": []},
+            }
+        )
         p003 = [i for i in report.issues if i.code == "P-003"]
         assert len(p003) >= 1
 
@@ -512,25 +539,29 @@ class TestStructureStage:
     def test_malformed_root_layout_s003(self) -> None:
         """Wrong type at root key triggers S-003."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "timeline": "not_a_dict",  # should be dict
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "timeline": "not_a_dict",  # should be dict
+            }
+        )
         s003 = [i for i in report.issues if i.code == "S-003"]
         assert len(s003) >= 1
 
     def test_duplicate_scene_ids_s004(self) -> None:
         """Duplicate scene IDs trigger S-004."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "timeline": {
-                "scenes": [
-                    {"id": "scene-1", "tracks": []},
-                    {"id": "scene-1", "tracks": []},
-                ],
-            },
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "timeline": {
+                    "scenes": [
+                        {"id": "scene-1", "tracks": []},
+                        {"id": "scene-1", "tracks": []},
+                    ],
+                },
+            }
+        )
         s004 = [i for i in report.issues if i.code == "S-004"]
         assert len(s004) >= 1
         assert "scene-1" in s004[0].message
@@ -538,20 +569,22 @@ class TestStructureStage:
     def test_duplicate_track_ids_s004(self) -> None:
         """Duplicate track IDs within a scene trigger S-004."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "timeline": {
-                "scenes": [
-                    {
-                        "id": "scene-1",
-                        "tracks": [
-                            {"id": "track-1", "segments": []},
-                            {"id": "track-1", "segments": []},
-                        ],
-                    },
-                ],
-            },
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "timeline": {
+                    "scenes": [
+                        {
+                            "id": "scene-1",
+                            "tracks": [
+                                {"id": "track-1", "segments": []},
+                                {"id": "track-1", "segments": []},
+                            ],
+                        },
+                    ],
+                },
+            }
+        )
         s004 = [i for i in report.issues if i.code == "S-004"]
         assert len(s004) >= 1
         assert any("track-1" in i.message for i in s004)
@@ -559,25 +592,27 @@ class TestStructureStage:
     def test_duplicate_segment_ids_s004(self) -> None:
         """Duplicate segment IDs within a track trigger S-004."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "timeline": {
-                "scenes": [
-                    {
-                        "id": "scene-1",
-                        "tracks": [
-                            {
-                                "id": "track-1",
-                                "segments": [
-                                    {"id": "seg-1"},
-                                    {"id": "seg-1"},
-                                ],
-                            },
-                        ],
-                    },
-                ],
-            },
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "timeline": {
+                    "scenes": [
+                        {
+                            "id": "scene-1",
+                            "tracks": [
+                                {
+                                    "id": "track-1",
+                                    "segments": [
+                                        {"id": "seg-1"},
+                                        {"id": "seg-1"},
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            }
+        )
         s004 = [i for i in report.issues if i.code == "S-004"]
         assert len(s004) >= 1
 
@@ -591,31 +626,37 @@ class TestStructureStage:
     def test_malformed_collection_s005(self) -> None:
         """Non-list collection triggers S-005."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "timeline": {"scenes": "not_a_list"},
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "timeline": {"scenes": "not_a_list"},
+            }
+        )
         s005 = [i for i in report.issues if i.code == "S-005"]
         assert len(s005) >= 1
 
     def test_none_collection_no_s005(self) -> None:
         """None collection is skipped (no S-005)."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "timeline": {"scenes": None},
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "timeline": {"scenes": None},
+            }
+        )
         s005 = [i for i in report.issues if i.code == "S-005"]
         assert len(s005) == 0
 
     def test_deprecated_field_s006(self) -> None:
         """Deprecated field triggers S-006 INFO."""
         v = AITLValidator()
-        report = v.validate_project({
-            "aitl_schema": "Project.1",
-            "timeline": {"scenes": []},
-            "project_name": "Old Project",
-        })
+        report = v.validate_project(
+            {
+                "aitl_schema": "Project.1",
+                "timeline": {"scenes": []},
+                "project_name": "Old Project",
+            }
+        )
         s006 = [i for i in report.issues if i.code == "S-006"]
         assert len(s006) >= 1
         assert s006[0].severity.value == "info"
@@ -638,7 +679,7 @@ class TestDeterminism:
         assert r1.status == r2.status
         assert r1.export_ready == r2.export_ready
         assert len(r1.issues) == len(r2.issues)
-        for i1, i2 in zip(r1.issues, r2.issues):
+        for i1, i2 in zip(r1.issues, r2.issues, strict=True):
             assert i1.code == i2.code
             assert i1.severity == i2.severity
 
@@ -712,9 +753,19 @@ class TestExportReadiness:
         assert report.export_ready == ExportReadiness.PUBLISHABLE
 
     def test_warning_only_renderable(self) -> None:
-        """WARNING-only = RENDERABLE."""
+        """WARNING-only issues make export RENDERABLE."""
         v = AITLValidator()
-        report = v.validate_project(_make_minimal_aitl())
+        # Use a project with valid render but missing metadata → WARNING only
+        doc = _make_minimal_aitl()
+        doc["render"] = {
+            "video_codec": "h264",
+            "audio_codec": "aac",
+            "container": "mp4",
+            "width": 1920,
+            "height": 1080,
+            "fps": 30.0,
+        }
+        report = v.validate_project(doc)
         assert report.export_ready == ExportReadiness.RENDERABLE
 
     def test_critical_not_ready(self) -> None:
@@ -725,7 +776,6 @@ class TestExportReadiness:
 
     def test_error_not_ready(self) -> None:
         """ERROR = NOT_READY."""
-        v = AITLValidator()
         # We need to produce an ERROR-level issue
         # For now CRITICAL covers it
         pass
@@ -742,14 +792,19 @@ class TestConvenienceFunctions:
     def test_validate_project_convenience(self) -> None:
         """validate_project convenience function works."""
         from docshort.validate import validate_project as vp
+
         report = vp(_make_minimal_aitl())
         assert report is not None
 
     def test_validate_file_convenience(self) -> None:
         """validate_file convenience function works."""
         from docshort.validate import validate_file
+
         with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".aitl.json", delete=False, encoding="utf-8",
+            mode="w",
+            suffix=".aitl.json",
+            delete=False,
+            encoding="utf-8",
         ) as f:
             json.dump(_make_minimal_aitl(), f)
             f.flush()
@@ -763,6 +818,7 @@ class TestConvenienceFunctions:
     def test_validate_bytes_convenience(self) -> None:
         """validate_bytes convenience function works."""
         from docshort.validate import validate_bytes
+
         data = json.dumps(_make_minimal_aitl()).encode("utf-8")
         report = validate_bytes(data)
         assert report.status is not None
@@ -770,8 +826,12 @@ class TestConvenienceFunctions:
     def test_validate_path_convenience(self) -> None:
         """validate_path convenience function works."""
         from docshort.validate import validate_path
+
         with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".aitl.json", delete=False, encoding="utf-8",
+            mode="w",
+            suffix=".aitl.json",
+            delete=False,
+            encoding="utf-8",
         ) as f:
             json.dump(_make_minimal_aitl(), f)
             f.flush()
@@ -821,10 +881,7 @@ class TestErrorHandling:
                         "tracks": [
                             {
                                 "id": f"track-{i}-{j}",
-                                "segments": [
-                                    {"id": f"seg-{i}-{j}-{k}"}
-                                    for k in range(3)
-                                ],
+                                "segments": [{"id": f"seg-{i}-{j}-{k}"} for k in range(3)],
                             }
                             for j in range(3)
                         ],

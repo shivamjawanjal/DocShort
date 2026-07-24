@@ -1,0 +1,28 @@
+metadata:
+  id: "documentary"
+  name: "Documentary"
+  version: "1.0.0"
+  template_type: "project"
+  author: "DocShort"
+  description: "Long-form documentary film with structured narrative arcs"
+  schema_version: ">=1.0.0"
+  tags:
+    - documentary
+    - long-form
+    - non-fiction
+  source: "builtin"
+  status: "active"
+  visibility: "public"
+  compatibility: "full"
+  dependencies: []
+  target_version: "0.22.0"
+  license: "MIT"
+  homepage: ""
+  created_at: "2026-07-22T00:00:00Z"
+  updated_at: "2026-07-22T00:00:00Z"
+content:
+  default_tone: "informative"
+  scene_count_min: 8
+  scene_count_max: 25
+  target_duration_seconds: 3600
+  structure: "act-intro-body-conclusion"

@@ -1,0 +1,10 @@
+---
+source: crates/renderer-cli/tests/pipeline_integration.rs
+assertion_line: 867
+expression: formatted
+---
+{
+  "current": 150,
+  "stage": "render",
+  "total": 300
+}
