@@ -1,6 +1,6 @@
 # DocShort AI — Completed Tasks
 
-**Last Updated:** 2026-07-22 (Sprint 4 — Template Manager M3 Complete)
+**Last Updated:** 2026-07-24 (Sprint 5 — TASK-023 Rust Renderer M2 Complete)
 
 ---
 
@@ -48,14 +48,20 @@
 | TASK-021 | TTS / Narration | Sprint 4 | 6 source modules, 545 tests (M1-M4) |
 | TASK-022 | Renderer Python Module | Sprint 4 | 15 source modules, 671 tests (M1-M3) |
 
+## Sprint 5 — Rust Renderer Core
+
+| ID | Task | Completed | Notes |
+|---|---|---|---|
+| TASK-023 M2 | Renderer (Rust) Milestone 2 | Sprint 5 | 11 Rust crates, 1,679 tests (M2.1: core 91 tests; M2.2: timeline 212 tests; M2.3: image 253 tests, motion 292 tests, effects 273 tests, compositor 226 tests; M2.4: frame scheduler integration; M2.5: IPC/CLI 40+29+8+7 golden+6 bench; M2.6: subtitle 54, audio 42, encoder 40, exporter 32, hardening 60, CI, 11 READMEs) |
+
 ---
 
 ## Summary
 
 | Metric | Value |
 |---|---|
-| Total completed tasks | 22 |
-| Sprints completed | 4 (Sprint 4 in progress) |
-| Source files produced | 144+ |
-| Total tests | 7,773 |
+| Total completed tasks | 23 |
+| Sprints completed | 5 |
+| Source files produced | 220+ |
+| Total tests | 9,452 (8,421 Python + 1,679 Rust + 352 other) |
 | Test pass rate | 100% |

@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.29.0
+**Version:** 0.30.0
 **Sprint:** 5
-**Milestone:** TASK-023 Rust Renderer M2.5 IPC & CLI Complete
+**Milestone:** TASK-023 Rust Renderer M2 Complete — All 6 Milestones (M2.1–M2.6)
 
 ## Completed
 
@@ -66,18 +66,18 @@
   - Milestone 2: Discovery, Loading & Search (discovery, loader, search_engine, extended template_manager; 109 new tests)
   - Milestone 3: Import/Export, Version Compatibility & Built-in Templates (versioning, import_export, builtin, 13 built-in YAML templates; 131 new tests)
   - Milestone 4: Production Readiness (260 verification tests: end-to-end, architecture audit, performance benchmarks, determinism, immutability, serialization, API stability, regression)
-- TASK-023: Renderer (Rust) — Milestones 1, 2.1, 2.2, 2.3, 2.4, 2.5 & 2.6 (11 Rust crates, ~1367+ Rust tests + 148 Python tests)
+- TASK-023: Renderer (Rust) — Milestones 1, 2.1, 2.2, 2.3, 2.4, 2.5 & 2.6 (11 Rust crates, 1679 Rust tests + 148 Python tests)
   - Milestone 1: Architecture & Subprocess Bridge (RustProviderConfig, RustRendererProvider, 148 Python tests)
   - Milestone 2.1: Rust Core Infrastructure (Cargo workspace, renderer-core: error/project/config/ipc/progress/deterministic, renderer-cli: clap CLI, 8 stub crates, 101 Rust tests + 2 doc-tests)
   - Milestone 2.2: Timeline & Frame Scheduler (renderer-timeline: interpolation, segment, schedule, frame_schedule, builder; TimelineBuilder, TimelineValidator, 212 Rust tests)
   - Milestone 2.3: Image Asset System (renderer-image: error, formats, metadata, decoder, cache, resize, validator, loader; ImageDecoder, ImageCache, ResizeEngine, ImageValidator, ImageLoader; 253 Rust tests + 6 doc-tests)
   - Milestone 2.4: Motion Engine (renderer-motion: error, keyframe, animation, easing, interpolator, transform, motion, validator; MotionEngine, Interpolator, MotionValidator, TransformMatrix, 292 Rust tests + 10 doc-tests; production hardening with golden tests, benchmarks, architecture audit, public API frozen)
   - Milestone 2.5: IPC & CLI (renderer-cli: full render pipeline orchestration, 8-stage pipeline, `which` crate FFmpeg detection, 27 unit tests + 29 integration tests + 7 golden snapshot tests + criterion benchmarks)
-  - Milestone 2.6: Production Hardening (pending)
+  - Milestone 2.6: Production Hardening (subtitle 54 tests, audio 42 tests, encoder 40 tests, exporter 32 tests, 60 hardening tests, 6 benchmarks, CI pipeline, 11 READMEs)
 
 ## Current Task
 
-TASK-023 Milestone 2.5 Complete — Rust Renderer IPC & CLI. renderer-cli crate fully implemented: 8-stage render pipeline orchestration (Parse → Validate → Assets → Schedule → Render → Encode → Mux → Verify), `which` crate FFmpeg detection, Clap CLI with 6 commands, stdin/stdout JSON IPC. 27 unit tests, 29 integration tests, 7 golden snapshot tests, 6 criterion benchmarks. renderer-effects clippy fix applied. Supporting crates: renderer-compositor (226 tests), renderer-effects (273 tests). ~1367+ total Rust tests across workspace, all passing. Clippy clean, rustfmt clean.
+TASK-023 Milestone 2 Complete — All 6 milestones (M2.1–M2.6) delivered. 11 Rust crates in workspace: renderer-core (91 tests), renderer-timeline (212 tests), renderer-image (253 tests), renderer-motion (292 tests), renderer-effects (273 tests), renderer-compositor (226 tests), renderer-subtitle (54 tests), renderer-audio (42 tests), renderer-encoder (40 tests), renderer-exporter (32 tests), renderer-cli (40 unit + 29 integration + 8 cross-crate + 60 hardening tests + 7 golden snapshots + 6 benchmarks). Total: 1,679 Rust tests, all passing. Clippy clean, rustfmt clean. CI pipeline configured.
 
 ## Current Sprint
 Sprint 5
@@ -97,14 +97,14 @@ Completed:
 ✅ TASK-023 Renderer (Rust) — Milestone 2.3: Image Asset System
 ✅ TASK-023 Renderer (Rust) — Milestone 2.4: Motion Engine
 ✅ TASK-023 Renderer (Rust) — Milestone 2.5: IPC & CLI
-⬜ TASK-023 Renderer (Rust) — Milestone 2.6: Production Hardening (pending)
+✅ TASK-023 Renderer (Rust) — Milestone 2.6: Production Hardening
 
 ## Next Tasks
 
 | Task | Module | Sprint | Priority | Dependencies |
 |---|---|---|---|---|
 | TASK-019 | Script Generator | Sprint 4 | High | TASK-018, TASK-013B |
-| TASK-023 | Renderer (Rust) M2+ | Sprint 6+ | High | TASK-022 M3 |
+| TASK-023 | Renderer (Rust) M3 | Sprint 6+ | High | TASK-023 M2 complete |
 | TASK-024 | Motion Engine | Sprint 6+ | High | None |
 | TASK-025 | Camera Engine | Sprint 6+ | High | TASK-026 |
 | TASK-026 | Effects Engine | Sprint 6+ | Medium | None |
@@ -123,8 +123,8 @@ Completed:
 | Python test code | ~2.5 MB |
 | Python tests | 8,421 |
 | Python test pass rate | 100% |
-| Rust source files | 14 (11 implementation + 3 stubs) |
-| Rust tests | ~1367+ + 31 doc-tests |
+| Rust source files | 75 (11 crates, 60+ source modules) |
+| Rust tests | 1,679 + 31 doc-tests |
 | Rust test pass rate | 100% |
 | Lint (ruff) | All checks passed |
 | Lint (clippy) | All checks passed |

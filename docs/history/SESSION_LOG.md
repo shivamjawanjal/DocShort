@@ -2517,3 +2517,49 @@ TASK-023 Milestone 2.6 — Rust Renderer Effects Engine
 ## Current Status
 
 TASK-023 Milestone 2.6 Complete — Rust Renderer Effects Engine. renderer-effects crate with 14 modules, 273 Rust tests + 8 doc-tests. EffectsEngine high-level API. 16 effects: Brightness, Contrast, Saturation, Gamma, Opacity, Gaussian Blur, Box Blur, Drop Shadow, Glow, Color Overlay, Tint, Border, Crop, Grayscale, Invert, Sepia. EffectsPipeline chain executor. EffectValidator stateless pre-flight. Fixed pipeline crop context bug. Separable blur. Porter-Duff shadow. Screen blend glow. ~1367+ total Rust tests across workspace, all passing. Clippy clean, rustfmt clean.
+
+---
+
+# Session 013
+
+**Date:** 2026-07-24
+
+## Sprint
+Sprint 5
+
+## Goal
+TASK-023 Milestone 2 Closure — Complete all remaining M2 work and prepare for M3
+
+## Completed
+
+- **Phase 1 — Blocking Fixes**:
+  - Removed all 5 `expect()` calls from `builder.rs` production code (added `safe_f64_cmp()` helper)
+  - Changed `convert_segment()` return type to `Result<TimelineSegment, TimelineError>`
+  - Implemented `--verbose` (DEBUG) and `--trace` (TRACE) CLI flags in `main.rs`
+- **Phase 2 — Missing Renderer Crates**:
+  - `renderer-subtitle`: 4 modules, 54 tests (font cache, layout, render)
+  - `renderer-audio`: 3 modules, 42 tests (FFmpeg discovery, mixer)
+  - `renderer-encoder`: 5 modules, 40 tests (video, audio, muxer)
+  - `renderer-exporter`: 4 modules, 32 tests (verify, report, sidecar)
+- **Phase 3 — Production Hardening**:
+  - CI pipeline (`.github/workflows/ci.yml`): Python lint/test + Rust fmt/clippy/test/build + AITL validation
+  - 60 hardening tests (architecture compliance, stress 1000–5000 segments, determinism 10x, memory leak detection, edge cases)
+  - 8 cross-crate integration tests
+  - 11 per-crate README.md files + workspace README
+- **Repository Management**:
+  - Fixed test file layout (moved from workspace root to `renderer-cli/tests/`)
+  - Cleaned up test artifacts from commit
+  - Created annotated tag `v0.30.0`
+  - Updated all project tracking documents (CHANGELOG, CURRENT_STATE, ROADMAP_STATUS, COMPLETED_TASKS, SESSION_LOG)
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| cargo fmt | Clean |
+| cargo clippy -- -D warnings | Clean |
+| cargo test --workspace | 1,679 passed, 0 failed |
+
+## Current Status
+
+TASK-023 Milestone 2 Complete — All 6 milestones (M2.1–M2.6) delivered. 11 Rust crates, 1,679 Rust tests. Repository tagged as v0.30.0. Ready for Milestone 3 (Renderer Visual Pipeline).

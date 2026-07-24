@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.30.0] — 2026-07-24
+
+### Added — TASK-023 Milestone 2 Complete — Rust Renderer Core (Production Ready)
+
+**All 6 milestones (M2.1–M2.6) complete. 11 Rust crates, 1,679 Rust tests, 0 failures.**
+
+- **M2.1 Core Infrastructure** — `renderer-core`: 6 modules (error, config, project, ipc, progress, deterministic), 91 tests
+- **M2.2 Timeline & Frame Scheduler** — `renderer-timeline`: 6 modules (builder, schedule, segment, interpolation, frame_schedule), 212 tests
+- **M2.3 Asset System** — 4 crates:
+  - `renderer-image`: 9 modules (decode, cache, resize, validate, metadata, formats, loader, error), 253 tests
+  - `renderer-motion`: 8 modules (transform, easing, motion, interpolator, keyframe, animation, validator, error), 292 tests
+  - `renderer-effects`: 14 modules (blur, shadow, glow, color, opacity, crop, border, pipeline, validator, etc.), 273 tests
+  - `renderer-compositor`: 9 modules (canvas, compositor, layer, frame, blend, pipeline, validator, error), 226 tests
+- **M2.4 Frame Scheduler Integration** — TimelineBuilder produces FrameSchedule from Project+RuntimeConfig
+- **M2.5 IPC & CLI** — `renderer-cli`: 8-stage pipeline, `--render/--validate/--inspect/--version/--health/--benchmark/--verbose/--trace`, 40 unit tests, 29 integration tests, 7 golden snapshots
+- **M2.6 Production Hardening**:
+  - `renderer-subtitle`: 4 modules (font, layout, render), 54 tests
+  - `renderer-audio`: 3 modules (ffmpeg discovery, mixer), 42 tests
+  - `renderer-encoder`: 5 modules (video, audio_enc, muxer, ffmpeg), 40 tests
+  - `renderer-exporter`: 4 modules (verify, report, sidecar), 32 tests
+  - 60 hardening tests (architecture compliance, stress 1000–5000 segments, determinism 10x, memory leak detection, edge cases)
+  - 6 criterion benchmarks (validate, build, roundtrip)
+  - CI pipeline (`.github/workflows/ci.yml`): Python lint/test + Rust fmt/clippy/test/build + AITL validation
+  - 11 per-crate README.md files + workspace README
+
+### Changed
+
+- Removed `expect()` calls from `builder.rs` production code (replaced with `safe_f64_cmp`)
+- Changed `convert_segment()` return type to `Result<TimelineSegment, TimelineError>`
+- Added `--verbose` (DEBUG) and `--trace` (TRACE) CLI flags
+
+---
+
 ## [0.29.0] — 2026-07-23
 
 ### Added — Rust Renderer Effects Engine Milestone 2.6 (TASK-023)

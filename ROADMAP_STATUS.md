@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-24 (Sprint 5 — Rust Renderer M2.5 IPC & CLI Complete)
+**Last Updated:** 2026-07-24 (Sprint 5 — TASK-023 Rust Renderer M2 Complete)
 
 ---
 
@@ -40,7 +40,7 @@
 | Component | Status | Task | Notes |
 |---|---|---|---|
 | Renderer Python Module | ✅ Milestones 1, 2, 3 | TASK-022 | Python control interface + Asset Loader subsystem + Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer, 671 tests) |
-| Renderer (Rust) | ✅ Milestones 1, 2.1, 2.2, 2.3, 2.4, 2.5 | TASK-023 | Architecture & subprocess bridge (M1: 148 Python tests) + Core infrastructure (M2.1: renderer-core, renderer-cli, 101 Rust tests) + Timeline & Frame Scheduler (M2.2: renderer-timeline, 212 Rust tests) + Image Asset System (M2.3: renderer-image, 253 Rust tests) + Motion Engine (M2.4: renderer-motion, 292 Rust tests) + IPC & CLI (M2.5: renderer-cli orchestration, 27 unit tests + 29 integration tests + 7 golden tests + benchmarks) + Compositor (226 tests) + Effects Engine (273 tests) — M2.6 Production Hardening pending |
+| Renderer (Rust) | ✅ Milestones 1, 2.1–2.6 Complete | TASK-023 | Architecture & subprocess bridge (M1: 148 Python tests) + Core (M2.1: renderer-core, 91 tests) + Timeline (M2.2: renderer-timeline, 212 tests) + Image (M2.3: renderer-image, 253 tests) + Motion (M2.4: renderer-motion, 292 tests) + Effects (273 tests) + Compositor (226 tests) + Subtitle (54 tests) + Audio (42 tests) + Encoder (40 tests) + Exporter (32 tests) + IPC/CLI (M2.5: 40 unit + 29 integration + 7 golden tests + 6 benchmarks) + Hardening (M2.6: 60 tests, CI pipeline, 11 READMEs) — 1,679 Rust tests total |
 | Motion Engine | ⬜️ Pending | TASK-024 | Pure Rust, no Python dependencies |
 | Camera Engine | ⬜️ Pending | TASK-025 | Pure Rust |
 | Effects Engine | ⬜️ Pending | TASK-026 | Pure Rust |
@@ -86,6 +86,6 @@
 | Sprint 2 | Foundation Modules | ✅ Complete |
 | Sprint 3 | Timeline Engine + Generator (Production-Ready) | ✅ Complete |
 | Sprint 4 | AI Services + Workflow Engine + Plugin Manager + Renderer (Rust M1) (Director, Script, Scene Planner, TTS, Workflow, Plugins, Rust Provider) | ✅ Complete |
-| Sprint 5 | Rendering Foundation (Rust Core Infrastructure) | 🟡 In Progress |
+| Sprint 5 | Rendering Foundation (Rust Core Infrastructure + M2 Complete) | ✅ Complete |
 | Sprint 6–7 | Media Backend | ⬜️ Planned |
 | Sprint 8–9 | Integration & Polish | ⬜️ Planned |
