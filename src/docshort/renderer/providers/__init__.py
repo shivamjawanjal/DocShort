@@ -11,7 +11,10 @@ Architecture::
     RendererProvider (protocol, in parent module)
       |
       v
-    RustRendererProvider (subprocess JSON bridge)
+    RustRendererProvider
+      |
+      +-- RendererProcess (subprocess lifecycle)
+      +-- IpcClient (serialize + parse)
 
 Module Layout::
 
@@ -22,7 +25,7 @@ Module Layout::
 
 Public API:
 
-    - ``RustProviderConfig``  -- configuration for the Rust provider
+    - ``RustProviderConfig``   -- configuration for the Rust provider
     - ``RustRendererProvider`` -- subprocess-based provider
 """
 
@@ -38,7 +41,6 @@ from docshort.renderer.providers.base import (
 )
 from docshort.renderer.providers.rust_provider import (
     RustRendererProvider,
-    _deterministic_json,
 )
 
 __all__: list[str] = [
@@ -49,5 +51,4 @@ __all__: list[str] = [
     "DEFAULT_VERSION_FLAG",
     "RustProviderConfig",
     "RustRendererProvider",
-    "_deterministic_json",
 ]

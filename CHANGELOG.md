@@ -7,6 +7,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.32.0] — 2026-07-24
+
+### Added — TASK-023 Milestone 3.2 — RustRendererProvider Refactor
+
+**Refactored RustRendererProvider to delegate all IPC to RendererProcess + IpcClient, fixed --input/--output bug, added validate(), inspect(), is_healthy.**
+
+- **Bug Fix** — Fixed `_build_command()` to spawn `[exe, --render]` (flag only); request JSON now goes via stdin through `RendererProcess.communicate()`, not as `--input`/`--output` CLI args
+- **IPC Delegation** — All render/validate/inspect communication delegated to `RendererProcess` + `IpcClient`; provider no longer parses stdout, serialises JSON, or manages subprocess lifecycle
+- **New Methods**:
+  - `validate(request)` — validates a request via `--validate` flag + IPC
+  - `inspect(request)` — inspects a request via `--inspect` flag + IPC, returns metadata dict
+  - `is_healthy` property — checks executable discoverability without spawning a subprocess
+- **Exception Translation** — All IPC errors (`RendererTimeoutError`, `RendererProcessError`, generic exceptions) mapped to `RendererProviderError` hierarchy; never leaked
+- **CancellationToken** — Replaced `threading.Event` with `CancellationToken` from `process/` package
+- **Removed** — `_deterministic_json()`, `_SubprocessResult`, `_execute_subprocess()`, `_parse_response()`, `_process_progress_lines()`, `_extract_last_json()`, `_build_result()` (superseded by M3.1 `ipc/` and `process/` packages)
+- **136 unit tests** covering constructor, config, discovery, validation, version, health, render (success/errors/timeout/cancellation), command construction, IPC request building, validate, inspect, is_healthy, architecture compliance, public API, and edge cases
+- **All 8,632 tests pass** — zero regressions
+
+### Changed
+
+- `providers/rust_provider.py` — Complete refactor (712 → ~777 lines, net new functionality)
+- `providers/__init__.py` — Removed `_deterministic_json` export; cleaned up docstring
+
+---
+
+## [0.31.0] — 2026-07-24
+
+### Added — TASK-023 Milestone 3.1 — IPC Layer (Python Integration)
+
+**Python-side IPC protocol, subprocess lifecycle management, and exception hierarchy for Rust renderer communication.**
+
+- **Exception Hierarchy** — 3 new exception classes:
+  - `RendererTimeoutError(RendererProviderError)` — subprocess timeout (stage="timeout")
+  - `RendererProcessError(RendererProviderError)` — process lifecycle error (stage="subprocess")
+  - `RendererResponseError(RendererProviderError)` — invalid IPC response (stage="response_parse")
+- **`ipc/` sub-package** — Typed IPC messages and communication:
+  - `IpcRequest`, `IpcRequestOptions`, `IpcProgress`, `IpcSuccessResult`, `IpcErrorResult` — frozen dataclasses matching Rust wire format
+  - `serialize_request()` — deterministic JSON serialisation (sorted keys, compact separators)
+  - `IpcStdoutParser` — stdout line parser with progress callback forwarding
+  - `IpcClient` — stateless typed IPC client (serialize → communicate → parse)
+- **`process/` sub-package** — Subprocess lifecycle management:
+  - `ProcessState` — 9-state lifecycle enum with validated transitions
+  - `RendererProcess` — subprocess manager (start, communicate, shutdown, kill)
+  - `CancellationToken` — thread-safe cancellation token
+  - `TimeoutConfig` — configurable timeouts (render, health check, version, shutdown grace)
+- **`RustProviderConfig` extended** — 6 new fields: `render_timeout_seconds`, `validate_flag`, `inspect_flag`, `verbose`, `trace`, `max_recovery_attempts`
+- **223 unit tests** across 10 test files covering IPC messages, serialisation, parsing, client, state machine, process lifecycle, timeout, exceptions, config, and architecture compliance
+
+### Changed
+
+- Extended `renderer/__init__.py` with 15 new M3.1 exports in `__all__`
+
+---
+
 ## [0.30.0] — 2026-07-24
 
 ### Added — TASK-023 Milestone 2 Complete — Rust Renderer Core (Production Ready)

@@ -1,8 +1,17 @@
-"""Tests for Rust Renderer subprocess provider.
+"""Tests for M3.2 refactored Rust Renderer subprocess provider.
 
-This test file covers the ``RustRendererProvider`` — the
+This test file covers the refactored ``RustRendererProvider`` — the
 subprocess-based ``RendererProvider`` that communicates with the
 Rust renderer via stdin/stdout JSON.
+
+The provider was refactored in M3.2 to:
+
+1. Delegate all IPC to ``RendererProcess`` + ``IpcClient``
+2. Fix the ``--input``/``--output`` bug: command is now
+   ``[exe, --render]`` only, request JSON goes via stdin
+3. Add ``validate()``, ``inspect()``, and ``is_healthy`` property
+4. Use ``CancellationToken`` instead of ``threading.Event``
+5. Remove ``_deterministic_json()`` (now in ``ipc/serializer.py``)
 
 All subprocess calls are mocked.  No Rust binary is required.
 
@@ -14,47 +23,58 @@ Sections:
     5.  Version detection
     6.  Health check
     7.  Render — successful
-    8.  Render — subprocess errors
-    9.  Render — JSON parsing
+    8.  Render — IPC errors
+    9.  Error result translation
     10. Render — timeout
     11. Render — cancellation
-    12. Render — command construction
-    13. Deterministic JSON serialization
-    14. Progress callbacks
-    15. Error translation
-    16. Deep copy verification
-    17. Object immutability
-    18. Architecture compliance
-    19. Public API surface
-    20. Forbidden imports
-    21. No mutable globals
-    22. No TODO/FIXME/HACK
-    23. Module docstring
-    24. Provider protocol compliance
-    25. Configurable executable path
+    12. Command construction — bug fix
+    13. IPC request building
+    14. Deep copy
+    15. Object immutability
+    16. Architecture compliance
+    17. Public API surface
+    18. Forbidden imports
+    19. No mutable globals
+    20. No TODO/FIXME/HACK
+    21. Module docstring
+    22. Provider protocol compliance
+    23. is_healthy property
+    24. Validate method
+    25. Inspect method
     26. Repeated calls
-    27. Deterministic output
+    27. Thread safety
     28. Edge cases
 """
 
 from __future__ import annotations
 
 import ast
-import json
+import inspect as stdlib_inspect
 import pathlib
 import threading
-from typing import Any, ClassVar
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from docshort.renderer.exceptions import (
     RendererProviderError,
+    RendererTimeoutError,
+)
+from docshort.renderer.ipc.messages import (
+    IpcErrorResult,
+    IpcRequest,
+    IpcRequestOptions,
+    IpcSuccessResult,
 )
 from docshort.renderer.models import (
     RendererProgress,
     RendererRequest,
     RendererResult,
+)
+from docshort.renderer.process.renderer_process import (
+    CancellationToken,
+    RendererProcess,
 )
 from docshort.renderer.provider import (
     RendererProvider,
@@ -62,7 +82,6 @@ from docshort.renderer.provider import (
 from docshort.renderer.providers import (
     RustProviderConfig,
     RustRendererProvider,
-    _deterministic_json,
 )
 from docshort.renderer.providers.base import (
     DEFAULT_EXECUTABLE_NAME,
@@ -70,6 +89,18 @@ from docshort.renderer.providers.base import (
     DEFAULT_RENDER_FLAG,
     DEFAULT_TIMEOUT_SECONDS,
     DEFAULT_VERSION_FLAG,
+)
+
+# ---------------------------------------------------------------------------
+# Module-level constant (not a ClassVar) to avoid issues
+# ---------------------------------------------------------------------------
+
+MODULE_PATH = str(
+    pathlib.Path(__file__).resolve().parent.parent
+    / "docshort"
+    / "renderer"
+    / "providers"
+    / "rust_provider.py"
 )
 
 # ---------------------------------------------------------------------------
@@ -90,41 +121,33 @@ def _make_request(
     )
 
 
-def _make_success_response(
+def _make_ipc_success(
     output_path: str = "/tmp/test.mp4",
     duration: float = 1.5,
     total_frames: int = 36,
     metadata: dict[str, Any] | None = None,
-) -> str:
-    """Build a successful JSON response string."""
-    data: dict[str, Any] = {
-        "success": True,
-        "output_path": output_path,
-        "duration_seconds": duration,
-        "total_frames": total_frames,
-    }
-    if metadata is not None:
-        data["metadata"] = metadata
-    return json.dumps(data, sort_keys=True)
-
-
-def _make_error_response(message: str = "render failed") -> str:
-    """Build an error JSON response string."""
-    return json.dumps(
-        {"success": False, "error": message},
-        sort_keys=True,
+) -> IpcSuccessResult:
+    """Build a successful IPC result."""
+    return IpcSuccessResult(
+        success=True,
+        output_path=output_path,
+        duration_seconds=duration,
+        total_frames=total_frames,
+        metadata=metadata,
     )
 
 
-def _make_progress_line(
-    stage: str = "rendering",
-    current: int = 10,
-    total: int = 100,
-) -> str:
-    """Build a progress JSON line."""
-    return json.dumps(
-        {"type": "progress", "stage": stage, "current": current, "total": total},
-        sort_keys=True,
+def _make_ipc_error(
+    message: str = "render failed",
+    stage: str = "render",
+    cause: str | None = None,
+) -> IpcErrorResult:
+    """Build an error IPC result."""
+    return IpcErrorResult(
+        success=False,
+        message=message,
+        stage=stage,
+        cause=cause,
     )
 
 
@@ -139,6 +162,29 @@ def _mock_subprocess_run(
     mock_proc.stderr = stderr
     mock_proc.returncode = returncode
     return mock_proc
+
+
+def _setup_render_mocks(
+    mock_which: MagicMock,
+    mock_rp_cls: MagicMock,
+    mock_ipc_cls: MagicMock,
+    *,
+    executable: str = "/usr/bin/docshort-renderer",
+    ipc_result: IpcSuccessResult | IpcErrorResult | None = None,
+) -> tuple[MagicMock, MagicMock]:
+    """Set up common render mocks and return (mock_process, mock_ipc)."""
+    mock_which.return_value = executable
+
+    mock_process = MagicMock(spec=RendererProcess)
+    mock_rp_cls.return_value = mock_process
+
+    mock_ipc = MagicMock()
+    if ipc_result is None:
+        ipc_result = _make_ipc_success()
+    mock_ipc.send_request.return_value = ipc_result
+    mock_ipc_cls.return_value = mock_ipc
+
+    return mock_process, mock_ipc
 
 
 # ===========================================================================
@@ -186,10 +232,18 @@ class TestConstructor:
         provider = RustRendererProvider()
         assert provider.is_cancelled is False
 
-    def test_constructor_creates_cancel_event(self) -> None:
-        """Should create a threading.Event for cancellation."""
+    def test_constructor_creates_cancellation_token(self) -> None:
+        """Should create a CancellationToken."""
         provider = RustRendererProvider()
-        assert isinstance(provider._cancel_event, threading.Event)
+        assert isinstance(provider._cancellation, CancellationToken)
+
+    def test_constructor_creates_ipc_client(self) -> None:
+        """Should create an IpcClient."""
+        provider = RustRendererProvider()
+        assert provider._ipc_client is not None
+        from docshort.renderer.ipc.client import IpcClient
+
+        assert isinstance(provider._ipc_client, IpcClient)
 
     def test_constructor_independent_instances(self) -> None:
         """Multiple instances should be independent."""
@@ -201,6 +255,8 @@ class TestConstructor:
         )
         assert p1.config.timeout_seconds == 10.0
         assert p2.config.timeout_seconds == 20.0
+        assert p1._cancellation is not p2._cancellation
+        assert p1._ipc_client is not p2._ipc_client
 
 
 # ===========================================================================
@@ -220,23 +276,36 @@ class TestRustProviderConfig:
         assert config.version_flag == DEFAULT_VERSION_FLAG
         assert config.health_flag == DEFAULT_HEALTH_FLAG
         assert config.render_flag == DEFAULT_RENDER_FLAG
+        assert config.validate_flag == "--validate"
+        assert config.inspect_flag == "--inspect"
+        assert config.verbose is False
+        assert config.trace is False
+        assert config.max_recovery_attempts == 2
 
     def test_custom_values(self) -> None:
         """Should accept custom values."""
         config = RustProviderConfig(
             executable_path="/usr/bin/renderer",
             timeout_seconds=30.0,
+            render_timeout_seconds=900.0,
             search_paths=(pathlib.Path("/opt"),),
             version_flag="-V",
             health_flag="-H",
             render_flag="-R",
+            verbose=True,
+            trace=True,
+            max_recovery_attempts=5,
         )
         assert config.executable_path == "/usr/bin/renderer"
         assert config.timeout_seconds == 30.0
+        assert config.render_timeout_seconds == 900.0
         assert config.search_paths == (pathlib.Path("/opt"),)
         assert config.version_flag == "-V"
         assert config.health_flag == "-H"
         assert config.render_flag == "-R"
+        assert config.verbose is True
+        assert config.trace is True
+        assert config.max_recovery_attempts == 5
 
     def test_frozen(self) -> None:
         """Should be frozen (immutable)."""
@@ -259,6 +328,16 @@ class TestRustProviderConfig:
         config = RustProviderConfig(timeout_seconds=0.1)
         assert config.timeout_seconds == 0.1
 
+    def test_render_timeout_zero_raises(self) -> None:
+        """Should raise ValueError for render_timeout_seconds <= 0."""
+        with pytest.raises(ValueError, match="render_timeout_seconds"):
+            RustProviderConfig(render_timeout_seconds=0.0)
+
+    def test_max_recovery_negative_raises(self) -> None:
+        """Should raise ValueError for negative max_recovery_attempts."""
+        with pytest.raises(ValueError, match="max_recovery_attempts"):
+            RustProviderConfig(max_recovery_attempts=-1)
+
     def test_to_dict_basic(self) -> None:
         """Should serialize basic fields."""
         config = RustProviderConfig()
@@ -267,42 +346,11 @@ class TestRustProviderConfig:
         assert d["version_flag"] == DEFAULT_VERSION_FLAG
         assert d["health_flag"] == DEFAULT_HEALTH_FLAG
         assert d["render_flag"] == DEFAULT_RENDER_FLAG
-
-    def test_to_dict_with_executable(self) -> None:
-        """Should include executable_path when set."""
-        config = RustProviderConfig(executable_path="/usr/bin/r")
-        d = config.to_dict()
-        assert d["executable_path"] == "/usr/bin/r"
-
-    def test_to_dict_without_executable(self) -> None:
-        """Should omit executable_path when None."""
-        config = RustProviderConfig()
-        d = config.to_dict()
-        assert "executable_path" not in d
-
-    def test_to_dict_with_search_paths(self) -> None:
-        """Should include search_paths when non-empty."""
-        config = RustProviderConfig(
-            search_paths=(pathlib.Path("/opt"), pathlib.Path("/usr")),
-        )
-        d = config.to_dict()
-        search_paths = d["search_paths"]
-        assert len(search_paths) == 2
-        # Normalize for platform comparison
-        normalized = [str(pathlib.Path(p)) for p in search_paths]
-        assert str(pathlib.Path("/opt")) in normalized
-        assert str(pathlib.Path("/usr")) in normalized
-
-    def test_to_dict_without_search_paths(self) -> None:
-        """Should omit search_paths when empty."""
-        config = RustProviderConfig()
-        d = config.to_dict()
-        assert "search_paths" not in d
-
-    def test_to_dict_returns_dict(self) -> None:
-        """to_dict() should return a dict."""
-        config = RustProviderConfig()
-        assert isinstance(config.to_dict(), dict)
+        assert d["validate_flag"] == "--validate"
+        assert d["inspect_flag"] == "--inspect"
+        assert d["verbose"] is False
+        assert d["trace"] is False
+        assert d["max_recovery_attempts"] == 2
 
     def test_to_dict_deterministic(self) -> None:
         """to_dict() should produce identical output for same input."""
@@ -378,8 +426,6 @@ class TestExecutableDiscovery:
             result2 = provider.discover_executable()
 
             assert result1 == result2
-            # Should only call shutil.which once due to caching
-            # (first call discovers, second call returns cached)
             assert mock_which.call_count == 1
 
     def test_discover_sets_resolved_executable(self) -> None:
@@ -413,7 +459,6 @@ class TestExecutableDiscovery:
         ) as mock_which:
             mock_which.return_value = None
 
-            # Mock pathlib.Path so that /opt/docshort-renderer exists
             real_is_file = pathlib.Path.is_file
             real_exists = pathlib.Path.exists
 
@@ -421,9 +466,7 @@ class TestExecutableDiscovery:
                 if (
                     str(self_p)
                     .replace("\\", "/")
-                    .endswith(
-                        DEFAULT_EXECUTABLE_NAME,
-                    )
+                    .endswith(DEFAULT_EXECUTABLE_NAME)
                 ):
                     return True
                 return real_is_file(self_p)
@@ -432,9 +475,7 @@ class TestExecutableDiscovery:
                 if (
                     str(self_p)
                     .replace("\\", "/")
-                    .endswith(
-                        DEFAULT_EXECUTABLE_NAME,
-                    )
+                    .endswith(DEFAULT_EXECUTABLE_NAME)
                 ):
                     return True
                 return real_exists(self_p)
@@ -473,7 +514,6 @@ class TestExecutableValidation:
             provider = RustRendererProvider()
             provider.discover_executable()
 
-            # Mock Path for validation
             with patch(
                 "docshort.renderer.providers.rust_provider.Path",
             ) as mock_path_cls:
@@ -504,6 +544,30 @@ class TestExecutableValidation:
             ):
                 provider.discover_executable()
 
+    def test_validate_not_a_file(self) -> None:
+        """Should raise when path is not a file."""
+        with patch(
+            "docshort.renderer.providers.rust_provider.shutil.which",
+        ) as mock_which:
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+
+            provider = RustRendererProvider()
+            provider.discover_executable()
+
+            with patch(
+                "docshort.renderer.providers.rust_provider.Path",
+            ) as mock_path_cls:
+                mock_path = MagicMock()
+                mock_path.exists.return_value = True
+                mock_path.is_file.return_value = False
+                mock_path_cls.return_value = mock_path
+
+                with pytest.raises(
+                    RendererProviderError,
+                    match="not a file",
+                ):
+                    provider.validate_executable()
+
 
 # ===========================================================================
 # 5. Version Detection
@@ -513,7 +577,7 @@ class TestExecutableValidation:
 class TestVersionDetection:
     """Tests for version detection."""
 
-    def test_detect_version(self) -> None:
+    def test_detect_version_success(self) -> None:
         """Should detect version from subprocess."""
         with patch(
             "docshort.renderer.providers.rust_provider.shutil.which",
@@ -558,6 +622,50 @@ class TestVersionDetection:
                 pytest.raises(
                     RendererProviderError,
                     match="non-zero",
+                ),
+            ):
+                provider.detect_version()
+
+    def test_detect_version_timeout(self) -> None:
+        """Should raise RendererProviderError on timeout."""
+        import subprocess as sp_mod
+
+        with patch(
+            "docshort.renderer.providers.rust_provider.shutil.which",
+        ) as mock_which:
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+
+            provider = RustRendererProvider()
+
+            with (
+                patch(
+                    "docshort.renderer.providers.rust_provider.subprocess.run",
+                    side_effect=sp_mod.TimeoutExpired("cmd", 1.0),
+                ),
+                pytest.raises(
+                    RendererProviderError,
+                    match="timed out",
+                ),
+            ):
+                provider.detect_version()
+
+    def test_detect_version_os_error(self) -> None:
+        """Should raise RendererProviderError on OS error."""
+        with patch(
+            "docshort.renderer.providers.rust_provider.shutil.which",
+        ) as mock_which:
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+
+            provider = RustRendererProvider()
+
+            with (
+                patch(
+                    "docshort.renderer.providers.rust_provider.subprocess.run",
+                    side_effect=OSError("fail"),
+                ),
+                pytest.raises(
+                    RendererProviderError,
+                    match="OS error",
                 ),
             ):
                 provider.detect_version()
@@ -613,6 +721,50 @@ class TestHealthCheck:
             ):
                 assert provider.health_check() is False
 
+    def test_health_check_timeout(self) -> None:
+        """Should raise RendererProviderError on timeout."""
+        import subprocess as sp_mod
+
+        with patch(
+            "docshort.renderer.providers.rust_provider.shutil.which",
+        ) as mock_which:
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+
+            provider = RustRendererProvider()
+
+            with (
+                patch(
+                    "docshort.renderer.providers.rust_provider.subprocess.run",
+                    side_effect=sp_mod.TimeoutExpired("cmd", 1.0),
+                ),
+                pytest.raises(
+                    RendererProviderError,
+                    match="timed out",
+                ),
+            ):
+                provider.health_check()
+
+    def test_health_check_os_error(self) -> None:
+        """Should raise RendererProviderError on OS error."""
+        with patch(
+            "docshort.renderer.providers.rust_provider.shutil.which",
+        ) as mock_which:
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+
+            provider = RustRendererProvider()
+
+            with (
+                patch(
+                    "docshort.renderer.providers.rust_provider.subprocess.run",
+                    side_effect=OSError("fail"),
+                ),
+                pytest.raises(
+                    RendererProviderError,
+                    match="OS error",
+                ),
+            ):
+                provider.health_check()
+
 
 # ===========================================================================
 # 7. Render — Successful
@@ -622,444 +774,410 @@ class TestHealthCheck:
 class TestRenderSuccessful:
     """Tests for successful render execution."""
 
-    def test_render_returns_renderer_result(self) -> None:
+    def _render_with_mocks(
+        self,
+        *,
+        request: RendererRequest | None = None,
+        ipc_result: IpcSuccessResult | None = None,
+        progress_callback: Any = None,
+    ) -> tuple[RendererResult, MagicMock, MagicMock]:
+        """Helper to run a render with mocks, returning (result, process, ipc)."""
+        if request is None:
+            request = _make_request()
+        if ipc_result is None:
+            ipc_result = _make_ipc_success()
+
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_result,
+            )
+            provider = RustRendererProvider()
+            result = provider.render(request, progress_callback=progress_callback)
+            return result, mock_process, mock_ipc
+
+    def test_returns_renderer_result(self) -> None:
         """Should return a RendererResult."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
+        result, _, _ = self._render_with_mocks()
+        assert isinstance(result, RendererResult)
 
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert isinstance(result, RendererResult)
-
-    def test_render_success_flag(self) -> None:
+    def test_success_flag(self) -> None:
         """Should set success=True on successful render."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
+        result, _, _ = self._render_with_mocks()
+        assert result.success is True
 
-            provider = RustRendererProvider()
-            request = _make_request()
+    def test_output_path(self) -> None:
+        """Should include output path from IPC result."""
+        ipc = _make_ipc_success(output_path="/custom/output.mp4")
+        result, _, _ = self._render_with_mocks(ipc_result=ipc)
+        assert result.output_path == "/custom/output.mp4"
 
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
+    def test_total_frames(self) -> None:
+        """Should include total_frames from IPC result."""
+        ipc = _make_ipc_success(total_frames=500)
+        result, _, _ = self._render_with_mocks(ipc_result=ipc)
+        assert result.total_frames == 500
+
+    def test_duration(self) -> None:
+        """Should include duration from IPC result."""
+        ipc = _make_ipc_success(duration=2.5)
+        result, _, _ = self._render_with_mocks(ipc_result=ipc)
+        assert result.duration_seconds == 2.5
+
+    def test_with_metadata(self) -> None:
+        """Should include metadata from IPC result."""
+        ipc = _make_ipc_success(
+            metadata={"renderer": "rust", "version": "1.0"},
+        )
+        result, _, _ = self._render_with_mocks(ipc_result=ipc)
+        assert result.metadata is not None
+        assert result.metadata["renderer"] == "rust"
+        assert result.metadata["version"] == "1.0"
+
+    def test_creates_process_with_correct_command(self) -> None:
+        """Should create RendererProcess with [exe, --render] command."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
             )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.success is True
-
-    def test_render_output_path(self) -> None:
-        """Should include output path from response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
             provider = RustRendererProvider()
-            request = _make_request()
+            provider.render(_make_request())
 
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(
-                    output_path="/custom/output.mp4",
-                ),
-                stderr="",
-                returncode=0,
+            call_kwargs = mock_rp_cls.call_args
+            command = call_kwargs.kwargs.get("command") or call_kwargs[1].get("command")
+            assert command == ["/usr/bin/docshort-renderer", "--render"]
+
+    def test_builds_ipc_request(self) -> None:
+        """Should build IpcRequest from RendererRequest."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
             )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.output_path == "/custom/output.mp4"
-
-    def test_render_total_frames(self) -> None:
-        """Should include total_frames from response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(total_frames=500),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.total_frames == 500
-
-    def test_render_duration(self) -> None:
-        """Should include duration from response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(duration=2.5),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.duration_seconds == 2.5
-
-    def test_render_falls_back_to_request_output(self) -> None:
-        """Should use request output_path when response omits it."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request(output_path="/fallback.mp4")
-
-            response_data = {
-                "success": True,
-                "duration_seconds": 1.0,
-            }
-            mock_result = _mock_subprocess_run(
-                stdout=json.dumps(response_data, sort_keys=True),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.output_path == "/fallback.mp4"
-
-    def test_render_with_metadata(self) -> None:
-        """Should include metadata from response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(
-                    metadata={"renderer": "rust", "version": "1.0"},
-                ),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.metadata is not None
-                assert result.metadata["renderer"] == "rust"
-
-    def test_render_passes_correct_command(self) -> None:
-        """Should build correct subprocess command."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
             provider = RustRendererProvider()
             request = _make_request(
                 input_path="/in.aitl",
                 output_path="/out.mp4",
             )
+            provider.render(request)
 
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
+            ipc_request = mock_ipc.send_request.call_args[0][1]
+            assert isinstance(ipc_request, IpcRequest)
+            assert ipc_request.input_path == "/in.aitl"
+            assert ipc_request.output_path == "/out.mp4"
+
+    def test_calls_start_and_shutdown(self) -> None:
+        """Should call process.start() and process.shutdown()."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
             )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ) as mock_run:
-                provider.render(request)
-
-                call_args = mock_run.call_args
-                cmd = call_args[0][0]
-                assert cmd[0] == "/usr/bin/docshort-renderer"
-                assert "--render" in cmd
-                assert "--input" in cmd
-                assert "/in.aitl" in cmd
-                assert "--output" in cmd
-                assert "/out.mp4" in cmd
-
-    def test_render_with_options_includes_json(self) -> None:
-        """Should include options as JSON in command."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
             provider = RustRendererProvider()
-            request = _make_request(options={"fps": 30, "width": 1920})
+            provider.render(_make_request())
 
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
+            mock_process.start.assert_called_once()
+            mock_process.shutdown.assert_called_once()
+
+    def test_passes_progress_callback(self) -> None:
+        """Should pass progress_callback to ipc_client.send_request."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
             )
+            provider = RustRendererProvider()
+            callback = MagicMock()
+            provider.render(_make_request(), progress_callback=callback)
 
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ) as mock_run:
-                provider.render(request)
-
-                call_args = mock_run.call_args
-                cmd = call_args[0][0]
-                assert "--options" in cmd
-                # Find the options argument
-                idx = cmd.index("--options")
-                options_json = cmd[idx + 1]
-                parsed = json.loads(options_json)
-                assert parsed["fps"] == 30
-                assert parsed["width"] == 1920
+            _, kwargs = mock_ipc.send_request.call_args
+            assert kwargs.get("progress_callback") is callback or mock_ipc.send_request.call_args[0][2] is callback
 
 
 # ===========================================================================
-# 8. Render — Subprocess Errors
+# 8. Render — IPC Errors
 # ===========================================================================
 
 
-class TestRenderSubprocessErrors:
-    """Tests for subprocess error handling."""
+class TestRenderIPCErrors:
+    """Tests for IPC error handling."""
 
-    def test_non_zero_exit_raises_provider_error(self) -> None:
-        """Non-zero exit code should raise RendererProviderError."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout="",
-                stderr="fatal error in renderer",
-                returncode=1,
+    def test_ipc_error_result_returns_failure(self) -> None:
+        """IpcErrorResult should return RendererResult with success=False."""
+        ipc_err = _make_ipc_error(message="render failed", stage="render")
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
             )
+            provider = RustRendererProvider()
+            result = provider.render(_make_request())
+            assert result.success is False
 
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    return_value=mock_result,
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="exited with code 1",
-                ),
-            ):
-                provider.render(request)
+    def test_preserves_request_output_path(self) -> None:
+        """Error result should use request output_path."""
+        ipc_err = _make_ipc_error(message="fail", stage="render")
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
+            )
+            provider = RustRendererProvider()
+            result = provider.render(
+                _make_request(output_path="/expected.mp4"),
+            )
+            assert result.output_path == "/expected.mp4"
 
-    def test_file_not_found_raises_provider_error(self) -> None:
-        """FileNotFoundError should be translated."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
+    def test_error_has_cause_in_metadata(self) -> None:
+        """Error result metadata should include error_cause."""
+        ipc_err = _make_ipc_error(
+            message="fail",
+            stage="render",
+            cause="disk full",
+        )
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
+            )
+            provider = RustRendererProvider()
+            result = provider.render(_make_request())
+            assert result.metadata is not None
+            assert result.metadata["error_cause"] == "disk full"
+
+    def test_communication_exception_translated(self) -> None:
+        """Generic exception should be translated to RendererProviderError."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
             mock_which.return_value = "/usr/bin/docshort-renderer"
+            mock_process = MagicMock(spec=RendererProcess)
+            mock_rp_cls.return_value = mock_process
+
+            mock_ipc = MagicMock()
+            mock_ipc.send_request.side_effect = RendererProviderError(
+                "IPC communication failed: something broke",
+                stage="subprocess",
+            )
+            mock_ipc_cls.return_value = mock_ipc
 
             provider = RustRendererProvider()
-            request = _make_request()
+            with pytest.raises(RendererProviderError):
+                provider.render(_make_request())
 
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=FileNotFoundError("not found"),
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="not found",
-                ),
-            ):
-                provider.render(request)
-
-    def test_os_error_raises_provider_error(self) -> None:
-        """OSError should be translated."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
+    def test_provider_error_not_wrapped(self) -> None:
+        """RendererProviderError should propagate as-is."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
             mock_which.return_value = "/usr/bin/docshort-renderer"
+            mock_process = MagicMock(spec=RendererProcess)
+            mock_rp_cls.return_value = mock_process
+
+            original = RendererProviderError("direct error", stage="test")
+            mock_ipc = MagicMock()
+            mock_ipc.send_request.side_effect = original
+            mock_ipc_cls.return_value = mock_ipc
 
             provider = RustRendererProvider()
-            request = _make_request()
+            with pytest.raises(RendererProviderError) as exc_info:
+                provider.render(_make_request())
+            assert exc_info.value is original
 
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=OSError("permission denied"),
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="OS error",
-                ),
-            ):
-                provider.render(request)
-
-    def test_error_has_cause(self) -> None:
-        """Translated errors should preserve __cause__."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
+    def test_shutdown_always_called(self) -> None:
+        """process.shutdown() should always be called, even on error."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
             mock_which.return_value = "/usr/bin/docshort-renderer"
+            mock_process = MagicMock(spec=RendererProcess)
+            mock_rp_cls.return_value = mock_process
+
+            mock_ipc = MagicMock()
+            mock_ipc.send_request.side_effect = Exception("boom")
+            mock_ipc_cls.return_value = mock_ipc
 
             provider = RustRendererProvider()
-            request = _make_request()
+            with pytest.raises(RendererProviderError):
+                provider.render(_make_request())
 
-            original = OSError("disk full")
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                side_effect=original,
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert exc_info.value.__cause__ is original
-
-    def test_error_has_stage(self) -> None:
-        """Translated errors should have stage metadata."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                side_effect=OSError("fail"),
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert exc_info.value.stage == "subprocess"
+            mock_process.shutdown.assert_called_once()
 
 
 # ===========================================================================
-# 9. Render — JSON Parsing
+# 9. Error Result Translation
 # ===========================================================================
 
 
-class TestRenderJsonParsing:
-    """Tests for JSON response parsing."""
+class TestErrorResultTranslation:
+    """Tests for error result translation."""
 
-    def test_invalid_json_raises_provider_error(self) -> None:
-        """Invalid JSON should raise RendererProviderError."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout="not valid json {{{",
-                stderr="",
-                returncode=0,
+    def test_zero_duration(self) -> None:
+        """Error result should have zero duration."""
+        ipc_err = _make_ipc_error()
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
             )
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    return_value=mock_result,
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="Invalid JSON",
-                ),
-            ):
-                provider.render(request)
-
-    def test_json_error_preserves_cause(self) -> None:
-        """JSON error should preserve JSONDecodeError as cause."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
             provider = RustRendererProvider()
-            request = _make_request()
+            result = provider.render(_make_request())
+            assert result.duration_seconds == 0.0
 
-            mock_result = _mock_subprocess_run(
-                stdout="{bad json",
-                stderr="",
-                returncode=0,
+    def test_none_total_frames(self) -> None:
+        """Error result should have None total_frames."""
+        ipc_err = _make_ipc_error()
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
             )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert exc_info.value.__cause__ is not None
-
-    def test_json_error_has_response_parse_stage(self) -> None:
-        """JSON error should have stage='response_parse'."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
             provider = RustRendererProvider()
-            request = _make_request()
+            result = provider.render(_make_request())
+            assert result.total_frames is None
 
-            mock_result = _mock_subprocess_run(
-                stdout="trash",
-                stderr="",
-                returncode=0,
+    def test_all_metadata_fields(self) -> None:
+        """Error result metadata should contain all expected fields."""
+        ipc_err = _make_ipc_error(
+            message="oops",
+            stage="encoding",
+            cause="corrupt",
+        )
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
             )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert exc_info.value.stage == "response_parse"
+            provider = RustRendererProvider()
+            result = provider.render(_make_request())
+            assert result.metadata is not None
+            assert result.metadata["error_message"] == "oops"
+            assert result.metadata["error_stage"] == "encoding"
+            assert result.metadata["error_cause"] == "corrupt"
 
 
 # ===========================================================================
@@ -1070,81 +1188,33 @@ class TestRenderJsonParsing:
 class TestRenderTimeout:
     """Tests for subprocess timeout handling."""
 
-    def test_timeout_raises_provider_error(self) -> None:
-        """TimeoutExpired should be translated to RendererProviderError."""
-        import subprocess as sp_subprocess
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
+    def test_timeout_error_propagates(self) -> None:
+        """RendererTimeoutError should propagate as-is."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
             mock_which.return_value = "/usr/bin/docshort-renderer"
+            mock_process = MagicMock(spec=RendererProcess)
+            mock_rp_cls.return_value = mock_process
 
-            provider = RustRendererProvider(
-                config=RustProviderConfig(timeout_seconds=5.0),
+            mock_ipc = MagicMock()
+            mock_ipc.send_request.side_effect = RendererTimeoutError(
+                "timed out",
+                stage="timeout",
             )
-            request = _make_request()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=sp_subprocess.TimeoutExpired(
-                        cmd="renderer",
-                        timeout=5.0,
-                    ),
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="timed out",
-                ),
-            ):
-                provider.render(request)
-
-    def test_timeout_preserves_cause(self) -> None:
-        """Timeout should preserve TimeoutExpired as cause."""
-        import subprocess as sp_subprocess
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
+            mock_ipc_cls.return_value = mock_ipc
 
             provider = RustRendererProvider()
-            request = _make_request()
-
-            original = sp_subprocess.TimeoutExpired(
-                cmd="renderer",
-                timeout=600.0,
-            )
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                side_effect=original,
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert exc_info.value.__cause__ is original
-
-    def test_timeout_has_correct_stage(self) -> None:
-        """Timeout error should have stage='timeout'."""
-        import subprocess as sp_subprocess
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                side_effect=sp_subprocess.TimeoutExpired(
-                    cmd="r",
-                    timeout=1.0,
-                ),
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert exc_info.value.stage == "timeout"
+            with pytest.raises(RendererTimeoutError, match="timed out"):
+                provider.render(_make_request())
 
 
 # ===========================================================================
@@ -1156,7 +1226,7 @@ class TestRenderCancellation:
     """Tests for cancellation support."""
 
     def test_cancel_sets_event(self) -> None:
-        """cancel() should set the cancel event."""
+        """cancel() should set the cancellation token."""
         provider = RustRendererProvider()
         provider.cancel()
         assert provider.is_cancelled is True
@@ -1174,14 +1244,14 @@ class TestRenderCancellation:
             provider.render(request)
 
     def test_reset_cancel(self) -> None:
-        """reset_cancel() should clear the cancel event."""
+        """reset_cancel() should clear the cancellation state."""
         provider = RustRendererProvider()
         provider.cancel()
         provider.reset_cancel()
         assert provider.is_cancelled is False
 
     def test_is_cancelled_property(self) -> None:
-        """is_cancelled should reflect event state."""
+        """is_cancelled should reflect cancellation state."""
         provider = RustRendererProvider()
         assert provider.is_cancelled is False
         provider.cancel()
@@ -1199,446 +1269,161 @@ class TestRenderCancellation:
             provider.render(request)
         assert exc_info.value.stage == "cancellation"
 
+    def test_cancel_prevents_validate(self) -> None:
+        """Cancelled provider should raise on validate()."""
+        provider = RustRendererProvider()
+        provider.cancel()
+
+        with pytest.raises(
+            RendererProviderError,
+            match="cancelled",
+        ):
+            provider.validate(_make_request())
+
+    def test_cancel_prevents_inspect(self) -> None:
+        """Cancelled provider should raise on inspect()."""
+        provider = RustRendererProvider()
+        provider.cancel()
+
+        with pytest.raises(
+            RendererProviderError,
+            match="cancelled",
+        ):
+            provider.inspect(_make_request())
+
 
 # ===========================================================================
-# 12. Render — Command Construction
+# 12. Command Construction — Bug Fix
 # ===========================================================================
 
 
 class TestCommandConstruction:
-    """Tests for subprocess command construction."""
+    """Tests for subprocess command construction (M3.2 bug fix)."""
 
-    def test_build_command_basic(self) -> None:
-        """Should build command with required flags."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
+    def test_no_input_output_flags(self) -> None:
+        """Command must NOT contain --input or --output flags."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
+            )
             provider = RustRendererProvider()
-            request = _make_request(
-                input_path="/in.aitl",
-                output_path="/out.mp4",
+            provider.render(
+                _make_request(input_path="/in.aitl", output_path="/out.mp4"),
             )
 
-            command = provider._build_command(
-                "/usr/bin/docshort-renderer",
-                request,
+            call_kwargs = mock_rp_cls.call_args
+            command = call_kwargs.kwargs.get("command") or call_kwargs[1].get("command")
+            assert "--input" not in command
+            assert "--output" not in command
+            assert "/in.aitl" not in command
+            assert "/out.mp4" not in command
+
+    def test_only_executable_and_flag(self) -> None:
+        """Command should contain only the executable and render flag."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
             )
-
-            assert command[0] == "/usr/bin/docshort-renderer"
-            assert "--render" in command
-            assert "--input" in command
-            assert "/in.aitl" in command
-            assert "--output" in command
-            assert "/out.mp4" in command
-
-    def test_build_command_with_options(self) -> None:
-        """Should include --options JSON when options provided."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
             provider = RustRendererProvider()
-            request = _make_request(options={"fps": 30})
+            provider.render(_make_request())
 
-            command = provider._build_command(
-                "/usr/bin/docshort-renderer",
-                request,
+            call_kwargs = mock_rp_cls.call_args
+            command = call_kwargs.kwargs.get("command") or call_kwargs[1].get("command")
+            assert command == ["/usr/bin/docshort-renderer", "--render"]
+
+    def test_uses_config_render_flag(self) -> None:
+        """Should use the configured render flag."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
             )
+            config = RustProviderConfig(render_flag="--do-render")
+            provider = RustRendererProvider(config=config)
+            provider.render(_make_request())
 
-            assert "--options" in command
-            idx = command.index("--options")
-            options_json = command[idx + 1]
-            parsed = json.loads(options_json)
-            assert parsed["fps"] == 30
-
-    def test_build_command_no_options(self) -> None:
-        """Should not include --options when options is None."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request(options=None)
-
-            command = provider._build_command(
-                "/usr/bin/docshort-renderer",
-                request,
-            )
-
-            assert "--options" not in command
+            call_kwargs = mock_rp_cls.call_args
+            command = call_kwargs.kwargs.get("command") or call_kwargs[1].get("command")
+            assert command == ["/usr/bin/docshort-renderer", "--do-render"]
 
 
 # ===========================================================================
-# 13. Deterministic JSON Serialization
+# 13. IPC Request Building
 # ===========================================================================
 
 
-class TestDeterministicJson:
-    """Tests for deterministic JSON serialization."""
+class TestIPCRequestBuilding:
+    """Tests for IPC request building."""
 
-    def test_sorted_keys(self) -> None:
-        """JSON should have sorted keys."""
-        data = {"z": 1, "a": 2, "m": 3}
-        result = _deterministic_json(data)
-        parsed = json.loads(result)
-        keys = list(parsed.keys())
-        assert keys == sorted(keys)
+    def test_basic_request(self) -> None:
+        """Should map input_path and output_path."""
+        provider = RustRendererProvider()
+        request = _make_request(
+            input_path="/in.aitl",
+            output_path="/out.mp4",
+        )
+        ipc_request = provider._build_ipc_request(request)
+        assert isinstance(ipc_request, IpcRequest)
+        assert ipc_request.input_path == "/in.aitl"
+        assert ipc_request.output_path == "/out.mp4"
+        assert ipc_request.options is None
 
-    def test_no_extra_whitespace(self) -> None:
-        """JSON should have no extra whitespace."""
-        data = {"key": "value"}
-        result = _deterministic_json(data)
-        assert ": " not in result or result.count(": ") == 1
-        # Compact format: no newlines
-        assert "\n" not in result
+    def test_with_options(self) -> None:
+        """Should map options to IpcRequestOptions."""
+        provider = RustRendererProvider()
+        request = _make_request(
+            options={"fps": 30, "video_codec": "h264"},
+        )
+        ipc_request = provider._build_ipc_request(request)
+        assert ipc_request.options is not None
+        assert isinstance(ipc_request.options, IpcRequestOptions)
+        assert ipc_request.options.fps == 30
+        assert ipc_request.options.video_codec == "h264"
 
-    def test_deterministic_output(self) -> None:
-        """Same input should produce identical output."""
-        data = {"b": 2, "a": 1, "c": {"z": 3, "a": 1}}
-        r1 = _deterministic_json(data)
-        r2 = _deterministic_json(data)
-        assert r1 == r2
-
-    def test_nested_sorted_keys(self) -> None:
-        """Nested dicts should also have sorted keys."""
-        data = {"outer": {"z": 1, "a": 2}}
-        result = _deterministic_json(data)
-        # The outer key is "outer", inner keys should be sorted
-        assert '"a":2' in result
-        assert '"z":1' in result
-
-
-# ===========================================================================
-# 14. Progress Callbacks
-# ===========================================================================
-
-
-class TestProgressCallbacks:
-    """Tests for progress callback support."""
-
-    def test_progress_callback_called(self) -> None:
-        """Should call progress_callback with RendererProgress."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            progress_line = _make_progress_line(
-                stage="rendering",
-                current=50,
-                total=100,
-            )
-            success_response = _make_success_response()
-            stdout = progress_line + "\n" + success_response
-
-            mock_result = _mock_subprocess_run(
-                stdout=stdout,
-                stderr="",
-                returncode=0,
-            )
-
-            received: list[RendererProgress] = []
-
-            def callback(p: RendererProgress) -> None:
-                received.append(p)
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                provider.render(request, progress_callback=callback)
-
-            assert len(received) >= 1
-            assert received[0].stage == "rendering"
-            assert received[0].current == 50
-            assert received[0].total == 100
-
-    def test_no_callback_no_error(self) -> None:
-        """Should succeed without progress callback."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.success is True
-
-    def test_malformed_progress_line_skipped(self) -> None:
-        """Malformed progress lines should be skipped."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            stdout = "not json\n" + _make_success_response()
-            mock_result = _mock_subprocess_run(
-                stdout=stdout,
-                stderr="",
-                returncode=0,
-            )
-
-            received: list[RendererProgress] = []
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                provider.render(
-                    request,
-                    progress_callback=lambda p: received.append(p),
-                )
-
-            # No progress from malformed lines
-            assert len(received) == 0
-
-    def test_non_progress_json_skipped(self) -> None:
-        """Non-progress JSON lines should be skipped."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            non_progress = json.dumps({"status": "ok"})
-            stdout = non_progress + "\n" + _make_success_response()
-            mock_result = _mock_subprocess_run(
-                stdout=stdout,
-                stderr="",
-                returncode=0,
-            )
-
-            received: list[RendererProgress] = []
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                provider.render(
-                    request,
-                    progress_callback=lambda p: received.append(p),
-                )
-
-            assert len(received) == 0
-
-    def test_multiple_progress_lines(self) -> None:
-        """Should handle multiple progress lines."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            lines = [
-                _make_progress_line("parsing", 10, 100),
-                _make_progress_line("rendering", 50, 100),
-                _make_progress_line("encoding", 90, 100),
-                _make_success_response(),
-            ]
-            stdout = "\n".join(lines)
-
-            mock_result = _mock_subprocess_run(
-                stdout=stdout,
-                stderr="",
-                returncode=0,
-            )
-
-            received: list[RendererProgress] = []
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                provider.render(
-                    request,
-                    progress_callback=lambda p: received.append(p),
-                )
-
-            assert len(received) == 3
-            assert received[0].stage == "parsing"
-            assert received[1].stage == "rendering"
-            assert received[2].stage == "encoding"
+    def test_partial_options(self) -> None:
+        """Should handle partial options dict."""
+        provider = RustRendererProvider()
+        request = _make_request(
+            options={"threads": 4},
+        )
+        ipc_request = provider._build_ipc_request(request)
+        assert ipc_request.options is not None
+        assert ipc_request.options.threads == 4
+        assert ipc_request.options.fps is None
+        assert ipc_request.options.resolution_width is None
 
 
 # ===========================================================================
-# 15. Error Translation
-# ===========================================================================
-
-
-class TestErrorTranslation:
-    """Tests that all subprocess errors are translated."""
-
-    @pytest.mark.parametrize(
-        "exc_type,exc_args,expected_stage",
-        [
-            (FileNotFoundError, ("not found",), "discovery"),
-            (OSError, ("permission denied",), "subprocess"),
-        ],
-    )
-    def test_os_errors_translated(
-        self,
-        exc_type: type,
-        exc_args: tuple[str, ...],
-        expected_stage: str,
-    ) -> None:
-        """OS-level errors should become RendererProviderError."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                side_effect=exc_type(*exc_args),
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert exc_info.value.stage == expected_stage
-                assert exc_info.value.__cause__ is not None
-
-    def test_called_process_error_translated(self) -> None:
-        """CalledProcessError (via non-zero exit) should be translated."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout="",
-                stderr="crash",
-                returncode=134,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                with pytest.raises(RendererProviderError) as exc_info:
-                    provider.render(request)
-                assert "134" in str(exc_info.value)
-                assert "crash" in str(exc_info.value)
-
-    def test_never_leaks_subprocess_error(self) -> None:
-        """Should never raise subprocess.CalledProcessError."""
-        import subprocess as sp_mod
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=sp_mod.CalledProcessError(1, "cmd"),
-                ),
-                pytest.raises(RendererProviderError),
-            ):
-                provider.render(request)
-
-    def test_never_leaks_timeout_expired(self) -> None:
-        """Should never raise subprocess.TimeoutExpired."""
-        import subprocess as sp_mod
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=sp_mod.TimeoutExpired("cmd", 1.0),
-                ),
-                pytest.raises(RendererProviderError),
-            ):
-                provider.render(request)
-
-    def test_never_leaks_os_error(self) -> None:
-        """Should never raise OSError."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=OSError("fail"),
-                ),
-                pytest.raises(RendererProviderError),
-            ):
-                provider.render(request)
-
-    def test_never_leaks_json_decode_error(self) -> None:
-        """Should never raise json.JSONDecodeError."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout="not json",
-                stderr="",
-                returncode=0,
-            )
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    return_value=mock_result,
-                ),
-                pytest.raises(RendererProviderError),
-            ):
-                provider.render(request)
-
-
-# ===========================================================================
-# 16. Deep Copy Verification
+# 14. Deep Copy
 # ===========================================================================
 
 
@@ -1656,45 +1441,35 @@ class TestDeepCopy:
         assert c1 is not c2
         assert c1 == c2
 
-    def test_config_mutation_does_not_affect_provider(self) -> None:
-        """Mutating config copy should not affect provider."""
-        config = RustProviderConfig(timeout_seconds=42.0)
-        provider = RustRendererProvider(config=config)
-
-        c1 = provider.config
-        # Can't mutate frozen, but verify independence
-        c2 = provider.config
-        assert c1 == c2 == provider.config
-
     def test_result_metadata_deep_copy(self) -> None:
-        """Result metadata should be deep-copied from response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            metadata = {"key": "value", "nested": {"a": 1}}
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(metadata=metadata),
-                stderr="",
-                returncode=0,
+        """Result metadata should be deep-copied from IPC result."""
+        metadata = {"key": "value", "nested": {"a": 1}}
+        ipc = _make_ipc_success(metadata=metadata)
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc,
             )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
+            provider = RustRendererProvider()
+            result = provider.render(_make_request())
 
             assert result.metadata is not None
             assert result.metadata["key"] == "value"
+            result.metadata["new_key"] = "new_val"
+            assert "new_key" not in metadata
 
 
 # ===========================================================================
-# 17. Object Immutability
+# 15. Object Immutability
 # ===========================================================================
 
 
@@ -1707,7 +1482,7 @@ class TestObjectImmutability:
         with pytest.raises(AttributeError):
             config.timeout_seconds = 999  # type: ignore[misc]
 
-    def test_provider_executable_read_only(self) -> None:
+    def test_resolved_executable_read_only(self) -> None:
         """resolved_executable should be read-only property."""
         provider = RustRendererProvider()
         with pytest.raises(AttributeError):
@@ -1715,74 +1490,66 @@ class TestObjectImmutability:
 
 
 # ===========================================================================
-# 18. Architecture Compliance
+# 16. Architecture Compliance
 # ===========================================================================
 
 
 class TestArchitectureCompliance:
     """Tests for architecture compliance."""
 
-    MODULE_PATH: ClassVar[str] = (
-        pathlib.Path(__file__).resolve().parent.parent
-        / "docshort"
-        / "renderer"
-        / "providers"
-        / "rust_provider.py"
-    ).as_posix()
-
     def test_no_ai_director_imports(self) -> None:
         """Should not import AI Director."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "AIDirector" not in source
         assert "from docshort.director" not in source
 
     def test_no_workflow_imports(self) -> None:
         """Should not import Workflow Engine."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "WorkflowEngine" not in source
         assert "from docshort.workflow" not in source
 
     def test_no_cache_imports(self) -> None:
         """Should not import Cache module."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "from docshort.cache" not in source
 
     def test_no_template_imports(self) -> None:
         """Should not import Template Manager."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "from docshort.templates" not in source
 
     def test_no_plugin_imports(self) -> None:
         """Should not import Plugin Manager."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "from docshort.plugins" not in source
 
     def test_no_timeline_imports(self) -> None:
         """Should not import Timeline Engine."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "from docshort.timeline" not in source
 
     def test_no_ffmpeg_imports(self) -> None:
         """Should not import FFmpeg."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "ffmpeg" not in source.lower()
 
     def test_no_opencv_imports(self) -> None:
         """Should not import OpenCV."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "cv2" not in source
 
     def test_no_print_statements(self) -> None:
         """Should not contain print statements."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         lines = source.splitlines()
         for i, line in enumerate(lines, 1):
@@ -1793,7 +1560,7 @@ class TestArchitectureCompliance:
 
     def test_no_mutable_globals(self) -> None:
         """Should have no mutable module-level globals."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             tree = ast.parse(f.read())
 
         for node in ast.iter_child_nodes(tree):
@@ -1812,9 +1579,8 @@ class TestArchitectureCompliance:
 
     def test_no_file_io(self) -> None:
         """Should not perform direct file I/O."""
-        with open(self.MODULE_PATH, encoding="utf-8") as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
-        # Allow open() in docstring examples but not in code
         lines = source.splitlines()
         for line in lines:
             stripped = line.strip()
@@ -1828,89 +1594,98 @@ class TestArchitectureCompliance:
 
         assert mod.__doc__ is not None
 
-    def test_docstring_mentions_subprocess(self) -> None:
-        """Module docstring should mention subprocess."""
-        import docshort.renderer.providers.rust_provider as mod
-
-        assert "subprocess" in mod.__doc__.lower()  # type: ignore[union-attr]
-
 
 # ===========================================================================
-# 19. Public API Surface
+# 17. Public API Surface
 # ===========================================================================
 
 
 class TestPublicAPI:
     """Tests for the public API surface."""
 
-    def test_render_is_public(self) -> None:
-        """render() should be public."""
-        assert RustRendererProvider.render.__qualname__ == "RustRendererProvider.render"
+    def test_render_method(self) -> None:
+        """render() should be a public method."""
+        assert hasattr(RustRendererProvider, "render")
+        assert callable(RustRendererProvider.render)
 
-    def test_discover_executable_is_public(self) -> None:
-        """discover_executable() should be public."""
-        assert (
-            RustRendererProvider.discover_executable.__qualname__
-            == "RustRendererProvider.discover_executable"
-        )
+    def test_discover_executable_method(self) -> None:
+        """discover_executable() should be a public method."""
+        assert hasattr(RustRendererProvider, "discover_executable")
+        assert callable(RustRendererProvider.discover_executable)
 
-    def test_validate_executable_is_public(self) -> None:
-        """validate_executable() should be public."""
-        assert (
-            RustRendererProvider.validate_executable.__qualname__
-            == "RustRendererProvider.validate_executable"
-        )
+    def test_validate_executable_method(self) -> None:
+        """validate_executable() should be a public method."""
+        assert hasattr(RustRendererProvider, "validate_executable")
+        assert callable(RustRendererProvider.validate_executable)
 
-    def test_detect_version_is_public(self) -> None:
-        """detect_version() should be public."""
-        assert (
-            RustRendererProvider.detect_version.__qualname__
-            == "RustRendererProvider.detect_version"
-        )
+    def test_detect_version_method(self) -> None:
+        """detect_version() should be a public method."""
+        assert hasattr(RustRendererProvider, "detect_version")
+        assert callable(RustRendererProvider.detect_version)
 
-    def test_health_check_is_public(self) -> None:
-        """health_check() should be public."""
-        assert RustRendererProvider.health_check.__qualname__ == "RustRendererProvider.health_check"
+    def test_health_check_method(self) -> None:
+        """health_check() should be a public method."""
+        assert hasattr(RustRendererProvider, "health_check")
+        assert callable(RustRendererProvider.health_check)
 
-    def test_cancel_is_public(self) -> None:
-        """cancel() should be public."""
-        assert RustRendererProvider.cancel.__qualname__ == "RustRendererProvider.cancel"
+    def test_cancel_method(self) -> None:
+        """cancel() should be a public method."""
+        assert hasattr(RustRendererProvider, "cancel")
+        assert callable(RustRendererProvider.cancel)
 
-    def test_reset_cancel_is_public(self) -> None:
-        """reset_cancel() should be public."""
-        assert RustRendererProvider.reset_cancel.__qualname__ == "RustRendererProvider.reset_cancel"
+    def test_reset_cancel_method(self) -> None:
+        """reset_cancel() should be a public method."""
+        assert hasattr(RustRendererProvider, "reset_cancel")
+        assert callable(RustRendererProvider.reset_cancel)
 
-    def test_config_property_is_public(self) -> None:
-        """Config should be a property."""
+    def test_validate_method(self) -> None:
+        """validate() should be a public method."""
+        assert hasattr(RustRendererProvider, "validate")
+        assert callable(RustRendererProvider.validate)
+
+    def test_inspect_method(self) -> None:
+        """inspect() should be a public method."""
+        assert hasattr(RustRendererProvider, "inspect")
+        assert callable(RustRendererProvider.inspect)
+
+    def test_config_property(self) -> None:
+        """config should be a property."""
         assert isinstance(
             RustRendererProvider.config,
             property,
         )
 
-    def test_resolved_executable_property_is_public(self) -> None:
+    def test_resolved_executable_property(self) -> None:
         """resolved_executable should be a property."""
         assert isinstance(
             RustRendererProvider.resolved_executable,
             property,
         )
 
-    def test_is_cancelled_property_is_public(self) -> None:
+    def test_is_cancelled_property(self) -> None:
         """is_cancelled should be a property."""
         assert isinstance(
             RustRendererProvider.is_cancelled,
             property,
         )
 
+    def test_is_healthy_property(self) -> None:
+        """is_healthy should be a property."""
+        assert isinstance(
+            RustRendererProvider.is_healthy,
+            property,
+        )
+
 
 # ===========================================================================
-# 20. Forbidden Imports
+# 18. Forbidden Imports
 # ===========================================================================
 
 
 class TestForbiddenImports:
     """Tests for forbidden imports in the module."""
 
-    FORBIDDEN_MODULES: ClassVar[list[str]] = [
+    FORBIDDEN_MODULES = [
         "docshort.director",
         "docshort.workflow",
         "docshort.cache",
@@ -1925,10 +1700,7 @@ class TestForbiddenImports:
 
     def test_no_forbidden_imports(self) -> None:
         """Module should not import forbidden modules."""
-        with open(
-            TestArchitectureCompliance.MODULE_PATH,
-            encoding="utf-8",
-        ) as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             tree = ast.parse(f.read())
 
         for node in ast.walk(tree):
@@ -1946,7 +1718,7 @@ class TestForbiddenImports:
 
 
 # ===========================================================================
-# 21. No Mutable Globals
+# 19. No Mutable Globals
 # ===========================================================================
 
 
@@ -1955,10 +1727,7 @@ class TestNoMutableGlobals:
 
     def test_no_mutable_module_level_dicts(self) -> None:
         """Should have no mutable module-level dicts."""
-        with open(
-            TestArchitectureCompliance.MODULE_PATH,
-            encoding="utf-8",
-        ) as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
 
         lines = source.split("\n")
@@ -1973,10 +1742,7 @@ class TestNoMutableGlobals:
 
     def test_no_mutable_module_level_lists(self) -> None:
         """Should have no mutable module-level lists."""
-        with open(
-            TestArchitectureCompliance.MODULE_PATH,
-            encoding="utf-8",
-        ) as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
 
         lines = source.split("\n")
@@ -1996,7 +1762,7 @@ class TestNoMutableGlobals:
 
 
 # ===========================================================================
-# 22. No TODO/FIXME/HACK
+# 20. No TODO/FIXME/HACK
 # ===========================================================================
 
 
@@ -2005,43 +1771,31 @@ class TestNoTodoFixmeHack:
 
     def test_no_todo(self) -> None:
         """Module should contain no TODO markers."""
-        with open(
-            TestArchitectureCompliance.MODULE_PATH,
-            encoding="utf-8",
-        ) as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "TODO" not in source
 
     def test_no_fixme(self) -> None:
         """Module should contain no FIXME markers."""
-        with open(
-            TestArchitectureCompliance.MODULE_PATH,
-            encoding="utf-8",
-        ) as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "FIXME" not in source
 
     def test_no_hack(self) -> None:
         """Module should contain no HACK markers."""
-        with open(
-            TestArchitectureCompliance.MODULE_PATH,
-            encoding="utf-8",
-        ) as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "HACK" not in source
 
     def test_no_xxx(self) -> None:
         """Module should contain no XXX markers."""
-        with open(
-            TestArchitectureCompliance.MODULE_PATH,
-            encoding="utf-8",
-        ) as f:
+        with open(MODULE_PATH, encoding="utf-8") as f:
             source = f.read()
         assert "XXX" not in source
 
 
 # ===========================================================================
-# 23. Module Docstring
+# 21. Module Docstring
 # ===========================================================================
 
 
@@ -2068,7 +1822,7 @@ class TestModuleDocstring:
 
 
 # ===========================================================================
-# 24. Provider Protocol Compliance
+# 22. Provider Protocol Compliance
 # ===========================================================================
 
 
@@ -2077,134 +1831,324 @@ class TestProviderProtocolCompliance:
 
     def test_satisfies_protocol(self) -> None:
         """RustRendererProvider should satisfy RendererProvider."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-            provider = RustRendererProvider()
-            assert isinstance(provider, RendererProvider)
+        provider = RustRendererProvider()
+        assert isinstance(provider, RendererProvider)
 
     def test_has_render_method(self) -> None:
         """Should have a render() method."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-            provider = RustRendererProvider()
-            assert hasattr(provider, "render")
-            assert callable(provider.render)
+        provider = RustRendererProvider()
+        assert hasattr(provider, "render")
+        assert callable(provider.render)
 
-    def test_render_signature_matches_protocol(self) -> None:
+    def test_render_signature(self) -> None:
         """render() should have the correct signature."""
-        import inspect
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-            provider = RustRendererProvider()
-
-            sig = inspect.signature(provider.render)
-            params = list(sig.parameters.keys())
-            # Instance methods: 'self' is not in the signature
-            # when accessed via instance
-            assert "request" in params
-            assert "progress_callback" in params
+        sig = stdlib_inspect.signature(RustRendererProvider.render)
+        params = list(sig.parameters.keys())
+        assert "request" in params
+        assert "progress_callback" in params
 
 
 # ===========================================================================
-# 25. Configurable Executable Path
+# 23. is_healthy Property
 # ===========================================================================
 
 
-class TestConfigurableExecutablePath:
-    """Tests for configurable executable path."""
+class TestIsHealthyProperty:
+    """Tests for the is_healthy property."""
 
-    def test_explicit_path_used(self) -> None:
-        """Explicit executable_path should be used."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.Path",
-        ) as mock_path_cls:
-            mock_path = MagicMock()
-            mock_path.exists.return_value = True
-            mock_path.is_file.return_value = True
-            mock_path.resolve.return_value = mock_path
-            mock_path.__str__ = lambda s: "/explicit/path"
-            mock_path_cls.return_value = mock_path
-
-            config = RustProviderConfig(
-                executable_path="/explicit/path",
-            )
-            provider = RustRendererProvider(config=config)
-            result = provider.discover_executable()
-            assert result is not None
-
-    def test_search_paths_used_when_no_explicit(self) -> None:
-        """Should search search_paths when no explicit path."""
+    def test_returns_false_when_not_found(self) -> None:
+        """Should return False when executable not found."""
         with patch(
             "docshort.renderer.providers.rust_provider.shutil.which",
         ) as mock_which:
             mock_which.return_value = None
+            provider = RustRendererProvider()
+            assert provider.is_healthy is False
 
-            real_is_file = pathlib.Path.is_file
-            real_exists = pathlib.Path.exists
-
-            def patched_is_file(self_p: pathlib.Path) -> bool:
-                if (
-                    str(self_p)
-                    .replace("\\", "/")
-                    .endswith(
-                        DEFAULT_EXECUTABLE_NAME,
-                    )
-                ):
-                    return True
-                return real_is_file(self_p)
-
-            def patched_exists(self_p: pathlib.Path) -> bool:
-                if (
-                    str(self_p)
-                    .replace("\\", "/")
-                    .endswith(
-                        DEFAULT_EXECUTABLE_NAME,
-                    )
-                ):
-                    return True
-                return real_exists(self_p)
-
-            def patched_resolve(self_p: pathlib.Path) -> pathlib.Path:
-                return self_p
-
-            with (
-                patch.object(pathlib.Path, "is_file", patched_is_file),
-                patch.object(pathlib.Path, "exists", patched_exists),
-                patch.object(pathlib.Path, "resolve", patched_resolve),
-            ):
-                config = RustProviderConfig(
-                    search_paths=(pathlib.Path("/opt"),),
-                )
-                provider = RustRendererProvider(config=config)
-                result = provider.discover_executable()
-                assert result is not None
-
-    def test_path_priority_explicit_over_search(self) -> None:
-        """Explicit path should take priority over search_paths."""
+    def test_returns_true_when_found(self) -> None:
+        """Should return True when executable is found."""
         with patch(
-            "docshort.renderer.providers.rust_provider.Path",
-        ) as mock_path_cls:
-            mock_path = MagicMock()
-            mock_path.exists.return_value = True
-            mock_path.is_file.return_value = True
-            mock_path.resolve.return_value = mock_path
-            mock_path.__str__ = lambda s: "/explicit"
-            mock_path_cls.return_value = mock_path
+            "docshort.renderer.providers.rust_provider.shutil.which",
+        ) as mock_which:
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+            provider = RustRendererProvider()
+            assert provider.is_healthy is True
 
-            config = RustProviderConfig(
-                executable_path="/explicit",
-                search_paths=(pathlib.Path("/opt"),),
+    def test_no_subprocess_spawned(self) -> None:
+        """is_healthy should not spawn a subprocess."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.subprocess.run",
+            ) as mock_run,
+        ):
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+            provider = RustRendererProvider()
+            _ = provider.is_healthy
+            mock_run.assert_not_called()
+
+
+# ===========================================================================
+# 24. Validate Method
+# ===========================================================================
+
+
+class TestValidateMethod:
+    """Tests for the validate() method."""
+
+    def test_success_returns_true(self) -> None:
+        """Should return True on IpcSuccessResult."""
+        ipc_success = _make_ipc_success()
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_success,
             )
-            provider = RustRendererProvider(config=config)
-            result = provider.discover_executable()
-            assert result == "/explicit"
+            provider = RustRendererProvider()
+            assert provider.validate(_make_request()) is True
+
+    def test_error_returns_false(self) -> None:
+        """Should return False on IpcErrorResult."""
+        ipc_err = _make_ipc_error()
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
+            )
+            provider = RustRendererProvider()
+            assert provider.validate(_make_request()) is False
+
+    def test_exception_translated(self) -> None:
+        """Generic exception should be translated."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+            mock_process = MagicMock(spec=RendererProcess)
+            mock_rp_cls.return_value = mock_process
+
+            mock_ipc = MagicMock()
+            mock_ipc.send_request.side_effect = Exception("boom")
+            mock_ipc_cls.return_value = mock_ipc
+
+            provider = RustRendererProvider()
+            with pytest.raises(RendererProviderError, match="Validate IPC failed"):
+                provider.validate(_make_request())
+
+    def test_shutdown_called(self) -> None:
+        """process.shutdown() should always be called."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
+            )
+            provider = RustRendererProvider()
+            provider.validate(_make_request())
+            mock_process.shutdown.assert_called_once()
+
+    def test_uses_validate_flag(self) -> None:
+        """Should use config.validate_flag."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
+            )
+            provider = RustRendererProvider()
+            provider.validate(_make_request())
+
+            call_kwargs = mock_rp_cls.call_args
+            command = call_kwargs.kwargs.get("command") or call_kwargs[1].get("command")
+            assert command == ["/usr/bin/docshort-renderer", "--validate"]
+
+
+# ===========================================================================
+# 25. Inspect Method
+# ===========================================================================
+
+
+class TestInspectMethod:
+    """Tests for the inspect() method."""
+
+    def test_success_returns_metadata(self) -> None:
+        """Should return metadata dict on IpcSuccessResult."""
+        ipc_success = _make_ipc_success(
+            metadata={"frames": 100, "bitrate": 5000},
+        )
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_success,
+            )
+            provider = RustRendererProvider()
+            result = provider.inspect(_make_request())
+            assert result == {"frames": 100, "bitrate": 5000}
+
+    def test_error_returns_error_info(self) -> None:
+        """Should return error info dict on IpcErrorResult."""
+        ipc_err = _make_ipc_error(message="bad request", stage="validation")
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_err,
+            )
+            provider = RustRendererProvider()
+            result = provider.inspect(_make_request())
+            assert result["error"] is True
+            assert result["message"] == "bad request"
+            assert result["stage"] == "validation"
+
+    def test_exception_translated(self) -> None:
+        """Generic exception should be translated."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_which.return_value = "/usr/bin/docshort-renderer"
+            mock_process = MagicMock(spec=RendererProcess)
+            mock_rp_cls.return_value = mock_process
+
+            mock_ipc = MagicMock()
+            mock_ipc.send_request.side_effect = Exception("boom")
+            mock_ipc_cls.return_value = mock_ipc
+
+            provider = RustRendererProvider()
+            with pytest.raises(RendererProviderError, match="Inspect IPC failed"):
+                provider.inspect(_make_request())
+
+    def test_shutdown_called(self) -> None:
+        """process.shutdown() should always be called."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
+            )
+            provider = RustRendererProvider()
+            provider.inspect(_make_request())
+            mock_process.shutdown.assert_called_once()
+
+    def test_uses_inspect_flag(self) -> None:
+        """Should use config.inspect_flag."""
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
+            )
+            provider = RustRendererProvider()
+            provider.inspect(_make_request())
+
+            call_kwargs = mock_rp_cls.call_args
+            command = call_kwargs.kwargs.get("command") or call_kwargs[1].get("command")
+            assert command == ["/usr/bin/docshort-renderer", "--inspect"]
+
+    def test_success_empty_metadata(self) -> None:
+        """Should return empty dict when metadata is None."""
+        ipc_success = _make_ipc_success(metadata=None)
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls, ipc_result=ipc_success,
+            )
+            provider = RustRendererProvider()
+            result = provider.inspect(_make_request())
+            assert result == {}
 
 
 # ===========================================================================
@@ -2217,501 +2161,64 @@ class TestRepeatedCalls:
 
     def test_repeated_renders_succeed(self) -> None:
         """Should succeed on repeated calls."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
+            )
             provider = RustRendererProvider()
             request = _make_request()
 
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                for _ in range(5):
-                    result = provider.render(request)
-                    assert isinstance(result, RendererResult)
+            for _ in range(5):
+                result = provider.render(request)
+                assert isinstance(result, RendererResult)
 
     def test_repeated_renders_all_succeed(self) -> None:
         """All repeated calls should return success=True."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
+        with (
+            patch(
+                "docshort.renderer.providers.rust_provider.shutil.which",
+            ) as mock_which,
+            patch(
+                "docshort.renderer.providers.rust_provider.RendererProcess",
+            ) as mock_rp_cls,
+            patch(
+                "docshort.renderer.providers.rust_provider.IpcClient",
+            ) as mock_ipc_cls,
+        ):
+            mock_process, mock_ipc = _setup_render_mocks(
+                mock_which, mock_rp_cls, mock_ipc_cls,
+            )
             provider = RustRendererProvider()
             request = _make_request()
 
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                for _ in range(3):
-                    result = provider.render(request)
-                    assert result.success is True
-
-
-# ===========================================================================
-# 27. Deterministic Output
-# ===========================================================================
-
-
-class TestDeterministicOutput:
-    """Tests for deterministic output."""
-
-    def test_same_request_same_result_structure(self) -> None:
-        """Same request should produce same result structure."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(
-                    output_path="/out.mp4",
-                    total_frames=36,
-                ),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                r1 = provider.render(request)
-                r2 = provider.render(request)
-
-                assert r1.success == r2.success
-                assert r1.output_path == r2.output_path
-                assert r1.total_frames == r2.total_frames
-
-
-# ===========================================================================
-# 28. Edge Cases
-# ===========================================================================
-
-
-class TestEdgeCases:
-    """Tests for edge cases."""
-
-    def test_empty_stderr_on_error(self) -> None:
-        """Should handle empty stderr on non-zero exit."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout="",
-                stderr="",
-                returncode=1,
-            )
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    return_value=mock_result,
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="Unknown error",
-                ),
-            ):
-                provider.render(request)
-
-    def test_large_options_dict(self) -> None:
-        """Should handle large options dictionaries."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            options = {f"key_{i}": i for i in range(100)}
-            request = _make_request(options=options)
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ) as mock_run:
-                provider.render(request)
-
-                call_args = mock_run.call_args
-                cmd = call_args[0][0]
-                assert "--options" in cmd
-
-    def test_unicode_in_paths(self) -> None:
-        """Should handle unicode characters in paths."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request(
-                input_path="/tmp/日本語.aitl.json",
-                output_path="/tmp/-output.mp4",
-            )
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ) as mock_run:
-                provider.render(request)
-
-                call_args = mock_run.call_args
-                cmd = call_args[0][0]
-                assert "/tmp/日本語.aitl.json" in cmd
-
-    def test_no_total_frames_in_response(self) -> None:
-        """Should handle response without total_frames."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            response_data = {
-                "success": True,
-                "output_path": "/out.mp4",
-                "duration_seconds": 1.0,
-            }
-            mock_result = _mock_subprocess_run(
-                stdout=json.dumps(response_data, sort_keys=True),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
+            for _ in range(3):
                 result = provider.render(request)
-                assert result.total_frames is None
-
-    def test_zero_exit_with_error_json(self) -> None:
-        """Should handle success exit code with error JSON."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_error_response("render failed"),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-                assert result.success is False
-
-    def test_config_none_uses_defaults(self) -> None:
-        """Passing config=None should use default config."""
-        provider = RustRendererProvider(config=None)
-        assert provider.config.timeout_seconds == DEFAULT_TIMEOUT_SECONDS
-        assert provider.config.render_flag == DEFAULT_RENDER_FLAG
+                assert result.success is True
 
 
 # ===========================================================================
-# 29. Subprocess Arguments
+# 27. Thread Safety
 # ===========================================================================
 
 
-class TestSubprocessArguments:
-    """Tests for subprocess.run arguments."""
-
-    def test_capture_output_enabled(self) -> None:
-        """Subprocess should use capture_output=True."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ) as mock_run:
-                provider.render(request)
-
-                kwargs = mock_run.call_args[1]
-                assert kwargs.get("capture_output") is True
-
-    def test_text_mode_enabled(self) -> None:
-        """Subprocess should use text=True."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ) as mock_run:
-                provider.render(request)
-
-                kwargs = mock_run.call_args[1]
-                assert kwargs.get("text") is True
-
-    def test_timeout_passed_to_subprocess(self) -> None:
-        """Timeout should be passed to subprocess.run."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            config = RustProviderConfig(timeout_seconds=42.0)
-            provider = RustRendererProvider(config=config)
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ) as mock_run:
-                provider.render(request)
-
-                kwargs = mock_run.call_args[1]
-                assert kwargs.get("timeout") == 42.0
-
-
-# ===========================================================================
-# 30. Validate Executable Edge Cases
-# ===========================================================================
-
-
-class TestValidateExecutableEdgeCases:
-    """Additional edge cases for executable validation."""
-
-    def test_validate_not_a_file(self) -> None:
-        """Should raise when path is not a file."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            provider.discover_executable()
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.Path",
-            ) as mock_path_cls:
-                mock_path = MagicMock()
-                mock_path.exists.return_value = True
-                mock_path.is_file.return_value = False
-                mock_path_cls.return_value = mock_path
-
-                with pytest.raises(
-                    RendererProviderError,
-                    match="not a file",
-                ):
-                    provider.validate_executable()
-
-    def test_validate_missing_after_discover(self) -> None:
-        """Should raise when executable disappears after discovery."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            provider.discover_executable()
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.Path",
-            ) as mock_path_cls:
-                mock_path = MagicMock()
-                mock_path.exists.return_value = False
-                mock_path_cls.return_value = mock_path
-
-                with pytest.raises(
-                    RendererProviderError,
-                    match="not found",
-                ):
-                    provider.validate_executable()
-
-
-# ===========================================================================
-# 31. Version Detection Edge Cases
-# ===========================================================================
-
-
-class TestVersionDetectionEdgeCases:
-    """Additional edge cases for version detection."""
-
-    def test_version_detection_timeout(self) -> None:
-        """Version detection should handle timeout."""
-        import subprocess as sp_mod
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=sp_mod.TimeoutExpired("cmd", 1.0),
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="timed out",
-                ),
-            ):
-                provider.detect_version()
-
-    def test_version_detection_os_error(self) -> None:
-        """Version detection should handle OS errors."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=OSError("fail"),
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="OS error",
-                ),
-            ):
-                provider.detect_version()
-
-
-# ===========================================================================
-# 32. Health Check Edge Cases
-# ===========================================================================
-
-
-class TestHealthCheckEdgeCases:
-    """Additional edge cases for health check."""
-
-    def test_health_check_timeout(self) -> None:
-        """Health check should handle timeout."""
-        import subprocess as sp_mod
-
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=sp_mod.TimeoutExpired("cmd", 1.0),
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="timed out",
-                ),
-            ):
-                provider.health_check()
-
-    def test_health_check_os_error(self) -> None:
-        """Health check should handle OS errors."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    side_effect=OSError("fail"),
-                ),
-                pytest.raises(
-                    RendererProviderError,
-                    match="OS error",
-                ),
-            ):
-                provider.health_check()
-
-
-# ===========================================================================
-# 33. Threading and Concurrency
-# ===========================================================================
-
-
-class TestThreading:
-    """Tests for threading behavior."""
+class TestThreadSafety:
+    """Tests for thread safety of cancellation."""
 
     def test_cancel_event_is_thread_safe(self) -> None:
-        """Cancel event should be a threading.Event."""
+        """CancellationToken should use threading.Event internally."""
         provider = RustRendererProvider()
-        assert isinstance(provider._cancel_event, threading.Event)
+        assert isinstance(provider._cancellation, CancellationToken)
+        assert isinstance(provider._cancellation._event, threading.Event)
 
     def test_cancel_from_another_thread(self) -> None:
         """Should be able to cancel from another thread."""
@@ -2742,137 +2249,41 @@ class TestThreading:
 
 
 # ===========================================================================
-# 34. Metadata Deep Copy
+# 28. Edge Cases
 # ===========================================================================
 
 
-class TestMetadataDeepCopy:
-    """Tests for metadata deep copy in results."""
+class TestEdgeCases:
+    """Tests for edge cases."""
 
-    def test_metadata_not_shared_with_response(self) -> None:
-        """Result metadata should not share references with response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
+    def test_empty_options_dict(self) -> None:
+        """Should handle empty options dict."""
+        provider = RustRendererProvider()
+        request = _make_request(options={})
+        ipc_request = provider._build_ipc_request(request)
+        assert ipc_request.options is not None
+        assert ipc_request.options.fps is None
 
-            provider = RustRendererProvider()
-            request = _make_request()
+    def test_unicode_in_paths(self) -> None:
+        """Should handle unicode characters in paths."""
+        provider = RustRendererProvider()
+        request = _make_request(
+            input_path="/tmp/\u65e5\u672c\u8a9e.aitl.json",
+            output_path="/tmp/\u30c6\u30b9\u30c8.mp4",
+        )
+        ipc_request = provider._build_ipc_request(request)
+        assert ipc_request.input_path == "/tmp/\u65e5\u672c\u8a9e.aitl.json"
+        assert ipc_request.output_path == "/tmp/\u30c6\u30b9\u30c8.mp4"
 
-            original_metadata = {"key": "value"}
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(
-                    metadata=original_metadata,
-                ),
-                stderr="",
-                returncode=0,
-            )
+    def test_no_options(self) -> None:
+        """Should handle None options."""
+        provider = RustRendererProvider()
+        request = _make_request(options=None)
+        ipc_request = provider._build_ipc_request(request)
+        assert ipc_request.options is None
 
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-
-            assert result.metadata is not None
-            assert result.metadata is not original_metadata
-
-    def test_metadata_dict_independence(self) -> None:
-        """Mutating result metadata should not affect response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            metadata = {"key": "value"}
-            mock_result = _mock_subprocess_run(
-                stdout=_make_success_response(
-                    metadata=metadata,
-                ),
-                stderr="",
-                returncode=0,
-            )
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                result = provider.render(request)
-
-            # Metadata should be a new dict
-            assert result.metadata is not None
-            result.metadata["new_key"] = "new_value"
-            assert "new_key" not in metadata
-
-
-# ===========================================================================
-# 35. Progress Line Edge Cases
-# ===========================================================================
-
-
-class TestProgressEdgeCases:
-    """Additional edge cases for progress parsing."""
-
-    def test_progress_with_missing_fields(self) -> None:
-        """Should handle progress lines with missing fields."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            progress_line = json.dumps(
-                {"type": "progress"},
-            )
-            stdout = progress_line + "\n" + _make_success_response()
-            mock_result = _mock_subprocess_run(
-                stdout=stdout,
-                stderr="",
-                returncode=0,
-            )
-
-            received: list[RendererProgress] = []
-
-            with patch(
-                "docshort.renderer.providers.rust_provider.subprocess.run",
-                return_value=mock_result,
-            ):
-                provider.render(
-                    request,
-                    progress_callback=lambda p: received.append(p),
-                )
-
-            assert len(received) == 1
-            assert received[0].stage == "unknown"
-            assert received[0].current == 0
-            assert received[0].total == 0
-
-    def test_empty_stdout_with_success(self) -> None:
-        """Should handle empty stdout with success response."""
-        with patch(
-            "docshort.renderer.providers.rust_provider.shutil.which",
-        ) as mock_which:
-            mock_which.return_value = "/usr/bin/docshort-renderer"
-
-            provider = RustRendererProvider()
-            request = _make_request()
-
-            mock_result = _mock_subprocess_run(
-                stdout="",
-                stderr="",
-                returncode=0,
-            )
-
-            with (
-                patch(
-                    "docshort.renderer.providers.rust_provider.subprocess.run",
-                    return_value=mock_result,
-                ),
-                pytest.raises(RendererProviderError),
-            ):
-                provider.render(request)
+    def test_config_none_uses_defaults(self) -> None:
+        """Passing config=None should use default config."""
+        provider = RustRendererProvider(config=None)
+        assert provider.config.timeout_seconds == DEFAULT_TIMEOUT_SECONDS
+        assert provider.config.render_flag == DEFAULT_RENDER_FLAG

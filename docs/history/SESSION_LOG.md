@@ -2563,3 +2563,148 @@ TASK-023 Milestone 2 Closure — Complete all remaining M2 work and prepare for 
 ## Current Status
 
 TASK-023 Milestone 2 Complete — All 6 milestones (M2.1–M2.6) delivered. 11 Rust crates, 1,679 Rust tests. Repository tagged as v0.30.0. Ready for Milestone 3 (Renderer Visual Pipeline).
+
+---
+
+# Session 0XX
+
+**Date:** 2026-07-24
+
+## Sprint
+Sprint 6
+
+## Goal
+TASK-023 Milestone 3.1 — IPC Layer Implementation
+
+## Completed
+
+- Extended exception hierarchy: `RendererTimeoutError`, `RendererProcessError`, `RendererResponseError` (all subclasses of `RendererProviderError`)
+- Created `ipc/` sub-package:
+  - `messages.py`: `IpcRequest`, `IpcRequestOptions`, `IpcProgress`, `IpcSuccessResult`, `IpcErrorResult` frozen dataclasses with `to_dict()`/`from_dict()` round-trip
+  - `serializer.py`: `serialize_request()`, `serialize_to_deterministic_json()` — sorted keys, compact separators, no trailing whitespace
+  - `parser.py`: `IpcStdoutParser` with `parse_lines()` for progress/success/error parsing, `parse_progress_line()` helper
+  - `client.py`: `IpcClient` — stateless typed IPC client orchestrating serialize → communicate → parse
+  - `__init__.py`: Package exports with `__all__`
+- Created `process/` sub-package:
+  - `state.py`: `ProcessState` enum (9 states), `validate_transition()`, `is_terminal()`, transition table
+  - `timeout.py`: `TimeoutConfig` frozen dataclass (render, health_check, version, shutdown_grace)
+  - `renderer_process.py`: `RendererProcess` lifecycle manager (start, communicate, shutdown, kill), `CancellationToken` thread-safe token
+  - `__init__.py`: Package exports with `__all__`
+- Updated `providers/base.py` with new `RustProviderConfig` fields: `render_timeout_seconds`, `validate_flag`, `inspect_flag`, `verbose`, `trace`, `max_recovery_attempts`
+- Updated `renderer/__init__.py` with M3.1 exports (15 new items in `__all__`)
+- 223 unit tests across 10 test files (exceeds ≥100 target)
+
+## Key Decisions
+
+- `IpcClient` is stateless — all state in method args
+- `RendererProcess` manages one subprocess at a time, no process pool
+- `CancellationToken` uses `threading.Event` for thread safety
+- Graceful shutdown: SIGTERM → wait → SIGKILL
+- `IpcErrorResult.to_dict()` uses nested wire format (`{"success":false,"error":{...}}`)
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| ruff check | Clean |
+| ruff format --check | Clean |
+| mypy --strict | 0 errors (11 files) |
+| pytest (M3.1) | 223 passed, 0 failed |
+| pytest (existing renderer) | 355 passed, 0 failed |
+
+## Files Created
+
+| File | Lines | Description |
+|---|---|---|
+| `renderer/ipc/__init__.py` | ~50 | Package exports |
+| `renderer/ipc/messages.py` | ~310 | IPC message dataclasses |
+| `renderer/ipc/serializer.py` | ~60 | Deterministic JSON serialisation |
+| `renderer/ipc/parser.py` | ~260 | Stdout line parser |
+| `renderer/ipc/client.py` | ~110 | Typed IPC client |
+| `renderer/process/__init__.py` | ~40 | Package exports |
+| `renderer/process/state.py` | ~130 | State machine + transitions |
+| `renderer/process/timeout.py` | ~50 | Timeout configuration |
+| `renderer/process/renderer_process.py` | ~430 | Subprocess lifecycle manager |
+
+## Files Modified
+
+| File | Change |
+|---|---|
+| `renderer/exceptions.py` | Added 3 new exception classes |
+| `renderer/providers/base.py` | Extended `RustProviderConfig` with 6 new fields |
+| `renderer/__init__.py` | Added 15 M3.1 exports |
+
+## Tests Created
+
+| File | Count | Description |
+|---|---|---|
+| `test_ipc_messages.py` | 40 | IPC message dataclasses |
+| `test_ipc_serializer.py` | 15 | Deterministic JSON serialisation |
+| `test_ipc_parser.py` | 26 | Stdout line parsing |
+| `test_ipc_client.py` | 10 | IPC client round-trip |
+| `test_process_state.py` | 21 | State machine transitions |
+| `test_renderer_process.py` | 20 | Subprocess lifecycle |
+| `test_timeout.py` | 11 | Timeout configuration |
+| `test_exception_hierarchy.py` | 30 | Exception hierarchy |
+| `test_rust_provider_config.py` | 14 | Config validation |
+| `test_architecture_compliance.py` | 36 | Architecture rules |
+| **Total** | **223** | |
+
+## Current Status
+
+TASK-023 M3.1 IPC Layer — COMPLETE. All 223 tests pass. All quality gates clean (ruff, mypy --strict, pytest). Ready for M3.2 — RustRendererProvider Refactor.
+
+---
+
+# Session 031
+
+**Date:** 2026-07-24
+
+## Sprint
+Sprint 6
+
+## Goal
+TASK-023 Milestone 3.2 — RustRendererProvider Refactor
+
+## Completed
+
+- Refactored `RustRendererProvider` to delegate all IPC to `RendererProcess` + `IpcClient`
+- Fixed critical `--input`/`--output` bug: command is now `[exe, --render]` (flag only); request JSON goes via stdin
+- Added `validate()` method — validates requests via `--validate` flag + IPC
+- Added `inspect()` method — inspects requests via `--inspect` flag + IPC, returns metadata dict
+- Added `is_healthy` property — checks executable discoverability without subprocess
+- Replaced `threading.Event` with `CancellationToken` from `process/` package
+- Removed 7 superseded internal methods (`_deterministic_json`, `_SubprocessResult`, `_execute_subprocess`, `_parse_response`, `_process_progress_lines`, `_extract_last_json`, `_build_result`)
+- Updated `providers/__init__.py` exports (removed `_deterministic_json`)
+- 136 unit tests for refactored provider (exceeds ≥120 target)
+- All 8,632 project tests pass — zero regressions
+
+## Key Decisions
+
+- `detect_version()` and `health_check()` still use `subprocess.run()` directly (simple CLI commands, not IPC)
+- `validate()` and `inspect()` use the full IPC pipeline (`RendererProcess` + `IpcClient`)
+- `is_healthy` is a lightweight property check (file existence only, no subprocess)
+- `RendererProviderError` and `RendererTimeoutError` from IPC propagate without double-wrapping
+- Error results produce `RendererResult(success=False)` with error metadata in `metadata` dict
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| ruff check | Clean |
+| ruff format --check | Clean |
+| mypy --strict | 0 errors (3 provider files) |
+| pytest (M3.2 provider) | 136 passed, 0 failed |
+| pytest (full project) | 8,632 passed, 0 failed |
+
+## Files Modified
+
+| File | Change |
+|---|---|
+| `renderer/providers/rust_provider.py` | Complete refactor — IPC delegation, bug fix, new methods |
+| `renderer/providers/__init__.py` | Removed `_deterministic_json`, cleaned docstring |
+| `tests/test_renderer_rust_provider.py` | Complete rewrite — 136 tests for refactored provider |
+
+## Current Status
+
+TASK-023 M3.2 RustRendererProvider Refactor — COMPLETE. All 136 tests pass. All quality gates clean. Ready for M3.3 — RendererManager.
