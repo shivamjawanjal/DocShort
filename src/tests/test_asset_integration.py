@@ -1086,12 +1086,9 @@ class TestChecksumIntegration:
         uri = _to_uri(staging_jpg, root)
         asset = am.import_asset(uri)
 
-        # Tamper with the copied asset file (in assets dir)
-        # Find the actual copied file in the assets directory
-        copied_files = list(root.rglob(staging_jpg.name))
-        assert len(copied_files) >= 1
-        copied_file = copied_files[0]
-        copied_file.write_bytes(b"\xff\xd8\xff\xe0" + b"\xff" * 50 + b"\xff\xd9")
+        # Tamper with the imported asset file (resolve from asset URI)
+        imported_path = root / asset.uri.removeprefix("local://")
+        imported_path.write_bytes(b"\xff\xd8\xff\xe0" + b"\xff" * 50 + b"\xff\xd9")
 
         report = am.validate_asset(asset.id)
         assert report.checksum_valid is False

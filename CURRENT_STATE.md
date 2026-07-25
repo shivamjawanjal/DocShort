@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.30.0
-**Sprint:** 5
-**Milestone:** TASK-023 Rust Renderer M2 Complete — All 6 Milestones (M2.1–M2.6)
+**Version:** 0.35.0
+**Sprint:** 6
+**Milestone:** TASK-023 Rust Renderer M3.5 Complete — Production Hardening
 
 ## Completed
 
@@ -74,10 +74,13 @@
   - Milestone 2.4: Motion Engine (renderer-motion: error, keyframe, animation, easing, interpolator, transform, motion, validator; MotionEngine, Interpolator, MotionValidator, TransformMatrix, 292 Rust tests + 10 doc-tests; production hardening with golden tests, benchmarks, architecture audit, public API frozen)
   - Milestone 2.5: IPC & CLI (renderer-cli: full render pipeline orchestration, 8-stage pipeline, `which` crate FFmpeg detection, 27 unit tests + 29 integration tests + 7 golden snapshot tests + criterion benchmarks)
   - Milestone 2.6: Production Hardening (subtitle 54 tests, audio 42 tests, encoder 40 tests, exporter 32 tests, 60 hardening tests, 6 benchmarks, CI pipeline, 11 READMEs)
+  - Milestone 3.3: RendererManager Orchestration (RecoveryPolicy, RenderStatistics, ProviderEntry, thread-safe dispatch, health monitoring, recovery, cancellation, shutdown, 164 tests)
+   - Milestone 3.4: End-to-End Integration Tests (102 tests: full pipeline, validate, inspect, progress, cancellation, timeout, recovery, cross-layer, architecture compliance)
+   - Milestone 3.5: Production Hardening (315 tests: stress, stability, determinism, recovery, performance, logging, architecture audit, API stability, IPC deep-dive, parser edge cases, manager lifecycle, recovery policy, cancellation token, validator, process state machine, timeout config, IPC messages, exception hierarchy, concurrent manager operations, model defaults)
 
 ## Current Task
 
-TASK-023 Milestone 2 Complete — All 6 milestones (M2.1–M2.6) delivered. 11 Rust crates in workspace: renderer-core (91 tests), renderer-timeline (212 tests), renderer-image (253 tests), renderer-motion (292 tests), renderer-effects (273 tests), renderer-compositor (226 tests), renderer-subtitle (54 tests), renderer-audio (42 tests), renderer-encoder (40 tests), renderer-exporter (32 tests), renderer-cli (40 unit + 29 integration + 8 cross-crate + 60 hardening tests + 7 golden snapshots + 6 benchmarks). Total: 1,679 Rust tests, all passing. Clippy clean, rustfmt clean. CI pipeline configured.
+TASK-023 M3.5 Production Hardening — COMPLETE. 315 production hardening tests covering stress, stability, determinism, recovery, performance, logging, architecture audit, and API stability. All quality gates clean (ruff check, ruff format, pytest). Ready for next task.
 
 ## Current Sprint
 Sprint 5
@@ -98,6 +101,9 @@ Completed:
 ✅ TASK-023 Renderer (Rust) — Milestone 2.4: Motion Engine
 ✅ TASK-023 Renderer (Rust) — Milestone 2.5: IPC & CLI
 ✅ TASK-023 Renderer (Rust) — Milestone 2.6: Production Hardening
+✅ TASK-023 Renderer (Rust) — Milestone 3.3: RendererManager Orchestration
+✅ TASK-023 Renderer (Rust) — Milestone 3.4: End-to-End Integration Tests
+✅ TASK-023 Renderer (Rust) — Milestone 3.5: Production Hardening
 
 ## Next Tasks
 
@@ -121,7 +127,7 @@ Completed:
 | Python source code | ~2.8 MB |
 | Python test files | 77 |
 | Python test code | ~2.5 MB |
-| Python tests | 8,421 |
+| Python tests | 9,131 |
 | Python test pass rate | 100% |
 | Rust source files | 75 (11 crates, 60+ source modules) |
 | Rust tests | 1,679 + 31 doc-tests |

@@ -165,7 +165,7 @@ def validate_uri_security(uri: str, project_root: Path | None = None) -> None:
 def _validate_remote_uri(uri: str) -> None:
     """Ensure remote URIs use HTTPS only."""
     # Extract the part after remote://
-    after_scheme = uri[len("remote://"):]
+    after_scheme = uri[len("remote://") :]
     if after_scheme.startswith("http://"):
         raise AssetSecurityError(
             "Remote URIs must use HTTPS",
@@ -177,7 +177,7 @@ def _validate_remote_uri(uri: str) -> None:
 def _validate_local_uri(uri: str, _project_root: Path | None = None) -> None:
     """Validate local URIs for path traversal."""
     # Extract path after local://
-    after_scheme = uri[len("local://"):]
+    after_scheme = uri[len("local://") :]
     if not after_scheme:
         return
 
@@ -305,6 +305,10 @@ def infer_asset_type_from_extension(extension: str) -> AssetType:
 def infer_mime_type(file_path: Path) -> str:
     """Infer MIME type from a file path using extension or content sniffing.
 
+    Project-defined MIME mappings take precedence over the stdlib
+    ``mimetypes`` database so that types such as ``.srt`` resolve to
+    the correct asset-domain MIME type regardless of the platform.
+
     Falls back to ``application/octet-stream`` if the type cannot be
     determined.
 
@@ -315,11 +319,6 @@ def infer_mime_type(file_path: Path) -> str:
         MIME type string.
 
     """
-    mime_type, _ = mimetypes.guess_type(str(file_path))
-    if mime_type:
-        return mime_type
-
-    # Fallback for types not in the system MIME database
     ext = file_path.suffix.lower().lstrip(".")
     custom_mimes: dict[str, str] = {
         "srt": "application/x-subrip",
@@ -327,7 +326,15 @@ def infer_mime_type(file_path: Path) -> str:
         "woff2": "font/woff2",
         "yaml": "application/x-yaml",
     }
-    return custom_mimes.get(ext, "application/octet-stream")
+    custom = custom_mimes.get(ext)
+    if custom:
+        return custom
+
+    mime_type, _ = mimetypes.guess_type(str(file_path))
+    if mime_type:
+        return mime_type
+
+    return "application/octet-stream"
 
 
 def validate_asset_path(path: Path, project_root: Path) -> None:
@@ -370,8 +377,7 @@ def validate_max_file_size(size_bytes: int, max_size_mb: int) -> None:
     max_bytes = max_size_mb * 1024 * 1024
     if size_bytes > max_bytes:
         raise AssetSizeError(
-            f"File size {size_bytes} bytes exceeds maximum {max_bytes} bytes "
-            f"({max_size_mb} MB)",
+            f"File size {size_bytes} bytes exceeds maximum {max_bytes} bytes ({max_size_mb} MB)",
             size_bytes=size_bytes,
             max_bytes=max_bytes,
         )

@@ -7,6 +7,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.35.0] — 2026-07-25
+
+### Added — TASK-023 Milestone 3.5 — Production Hardening
+
+**Comprehensive production hardening test suite (315 tests) validating stress, stability, determinism, recovery, performance, logging, architecture audit, and API stability of the Python–Rust rendering pipeline.**
+
+- **Production hardening test suite** — 315 tests across 20 sections covering the full `docshort.renderer` module
+  - **WI-1: Stress Testing** — 100 sequential renders, 500 sequential renders, concurrent renders, 50 startup/shutdown cycles, register/unregister 100 cycles, repeated recovery
+  - **WI-2: Long-running Stability** — no thread/resource leaks after 100 renders, cancellation token cleanup, health monitor lifecycle
+  - **WI-3: Determinism** — IPC message serialization, deterministic JSON keys/separators, progress parsing, serialization round-trips
+  - **WI-4: Failure Recovery** — crash propagation, retry logic, broken pipe, executable disappears, timeout, forced cancellation, repeated recovery, zero-retries policy
+  - **WI-5: Performance Benchmarks** — manager creation <10ms, provider registration <5ms, render <10ms, validate <1ms, serialization <1ms, parsing <2ms, manager overhead <10ms
+  - **WI-6: Logging Audit** — no print statements, all modules use logging, correct log levels, exception context preserved, structured logging
+  - **WI-7: Architecture Audit** — no forbidden imports (asyncio/aiohttp/fastapi/flask/django), no mutable globals, frozen dataclasses, deterministic serialization, no shell=True, no TODO/FIXME/HACK, dependency direction enforced, exception hierarchy, type annotations, cross-module consistency, module docstrings
+  - **WI-8: API Stability** — public exports verified, protocol methods, model fields, process state values, manager enums, exception stage/path, process state transitions
+  - **WI-9: IPC Serialization Deep-Dive** — unicode paths, nested options, newline termination, sorted keys, None omission, compact separators, large strings, special characters, nested dicts, lists, booleans, floats, non-ASCII
+  - **WI-10: Parser Deep-Dive** — multiple progress lines, empty lines, whitespace, malformed lines, no callback, last result wins, error parsing, progress_line edge cases (empty, non-JSON, arrays, missing fields, negative values, wrong types, extra keys)
+  - **WI-11: Manager Lifecycle Deep-Dive** — default state, provider registration/unregistration, default provider, shutdown idempotency, health status tracking, restart, statistics, cancellation, validation errors
+  - **WI-12: Recovery Policy Validation** — default values, custom values, negative validation, frozen immutability
+  - **WI-13: CancellationToken Deep-Dive** — initial state, cancel/reset idempotency, thread safety, independence
+  - **WI-14: Validator Deep-Dive** — valid requests, dataclass-level validation, options handling
+  - **WI-15: Process State Machine Deep-Dive** — all states, terminal states, valid/invalid transitions
+  - **WI-16: TimeoutConfig Deep-Dive** — default values, custom values, frozen immutability, validation
+  - **WI-17: IPC Messages Deep-Dive** — all message types, to_dict, frozen immutability, default values
+  - **WI-18: Exception Deep-Dive** — message storage, stage/path attributes, hierarchy inheritance, cause chaining
+  - **WI-19: Stress Concurrent Manager** — concurrent registers, health checks, renders, shutdown
+  - **WI-20: Model Defaults** — request/result/progress defaults, from_dict round-trips, validation edge cases
+
+### Changed
+
+- All 9,131 project tests pass — zero regressions
+
+- **End-to-end integration test suite** — 102 tests across 10 sections covering the full `RendererManager → RustRendererProvider → IpcClient → RendererProcess → Rust CLI` pipeline (subprocess boundary mocked)
+  - **WI-1: Full render pipeline** — success, failure, metadata, options propagation, command construction, stdin JSON, sequential renders
+  - **WI-2: End-to-end validate flow** — success, failure, command flag, stdin data
+  - **WI-3: End-to-end inspect flow** — success, failure, metadata extraction, command flag
+  - **WI-4: Progress propagation** — single/multiple callbacks, stage values, ordering, progress before success/error
+  - **WI-5: Cancellation propagation** — token thread-safety, provider cancel, cleanup
+  - **WI-6: Timeout handling** — exception wrapping through IPC layer, cause-chain verification, recovery trigger
+  - **WI-7: Restart and recovery** — exception-triggered recovery, exhausted retries, restart counting, health checks
+  - **WI-8: Cross-layer integration** — full lifecycle, multi-provider, statistics accuracy, concurrent renders, status transitions, serialization roundtrip, IPC parser, health monitor
+  - **Architecture compliance** — no subprocess/json imports in manager, no async, no print, docstrings, mutable globals, no TODO/FIXME/HACK
+- **Test helper infrastructure** — `_req()`, `_ok_json()`, `_err_json()`, `_prog_json()`, `_lines()`, `_mock_popen()`, `_mock_popen_raising()`, `_mock_run()`, `_mock_path()`, `_provider()`, `_manager_and_provider()`, `_sub()` context manager
+- **Architecture findings documented** — IpcClient type-erasure of RendererTimeoutError, error JSON vs exception distinction for recovery, Windows Path normalization
+
+### Changed
+
+- All 8,898 project tests pass — zero regressions
+
+---
+
+## [0.33.0] — 2026-07-24
+
+### Added — TASK-023 Milestone 3.3 — RendererManager
+
+**Top-level orchestration layer coordinating multiple RendererProviders with thread-safe dispatch, health monitoring, recovery, and statistics.**
+
+- **RendererManager** — Orchestration class managing a registry of named `RendererProvider` instances
+  - Provider registration, unregistration, retrieval, listing, and default selection
+  - Thread-safe render dispatch via `threading.Lock` — concurrent callers are serialised
+  - Recovery policy with configurable max retries, backoff, and auto-restart
+  - Background daemon health monitor thread (configurable interval, enable/disable at runtime)
+  - `validate()` and `inspect()` via duck-typed provider calls
+  - `cancel_all()` — cancels all active renders across all providers
+  - `restart_provider()` — stops, re-registers, health-checks, and validates a provider
+  - `shutdown()` — stops monitor, cancels renders, clears registry (idempotent)
+  - `statistics` property — render counts, success/failure, durations, health checks
+- **RecoveryPolicy** — Frozen dataclass controlling recovery behaviour (max retries, backoff, auto-restart)
+- **RenderStatistics** — Mutable dataclass tracking render counts, durations, errors, health checks with `to_dict()` and `average_render_duration()`
+- **ProviderEntry** — Internal bookkeeping for registered providers (provider, health, uptime, error count)
+- **164 unit tests** covering all enums, dataclasses, registration, dispatch, recovery, health monitoring, cancellation, shutdown, statistics, thread safety, architecture compliance, and API surface
+- **All 8,796 project tests pass** — zero regressions
+
+### Changed
+
+- `renderer/manager/__init__.py` — Exports ProviderEntry, RecoveryPolicy, RendererManager, RenderStatistics, RenderStatus
+- `renderer/__init__.py` — Added manager types to `__all__`
+
+---
+
 ## [0.32.0] — 2026-07-24
 
 ### Added — TASK-023 Milestone 3.2 — RustRendererProvider Refactor

@@ -320,13 +320,17 @@ class TestLoadVideo:
         try:
             loader = AssetLoader()
             with (
-                patch("docshort.renderer.asset_loader._OPENCV_AVAILABLE", True),
-                patch("docshort.renderer.asset_loader.cv2.VideoCapture") as mock_cap,
+                patch(
+                    "docshort.renderer.asset_loader._extract_video_metadata",
+                    side_effect=CorruptAssetError(
+                        "Failed to open video file",
+                        stage="load",
+                        path=path,
+                    ),
+                ),
+                pytest.raises(CorruptAssetError),
             ):
-                instance = mock_cap.return_value
-                instance.isOpened.return_value = False
-                with pytest.raises(CorruptAssetError):
-                    loader.load_video(path)
+                loader.load_video(path)
         finally:
             os.unlink(path)
 

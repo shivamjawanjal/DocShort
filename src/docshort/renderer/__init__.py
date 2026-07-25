@@ -170,6 +170,14 @@ from docshort.renderer.layer_engine import (
     sort_layers,
     validate_layer_order,
 )
+from docshort.renderer.manager import (
+    ProviderEntry,
+    ProviderHealth,
+    RecoveryPolicy,
+    RendererManager,
+    RenderStatistics,
+    RenderStatus,
+)
 from docshort.renderer.models import (
     RendererProgress,
     RendererRequest,
@@ -230,10 +238,16 @@ __all__: list[str] = [
     "LayerType",
     "LoadedAsset",
     "ProcessState",
+    "ProviderEntry",
+    "ProviderHealth",
+    "RecoveryPolicy",
+    "RenderStatistics",
+    "RenderStatus",
     "RenderedFrame",
     "Renderer",
     "RendererError",
     "RendererInternalError",
+    "RendererManager",
     "RendererProcess",
     "RendererProcessError",
     "RendererProgress",

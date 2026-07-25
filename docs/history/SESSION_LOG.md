@@ -2708,3 +2708,115 @@ TASK-023 Milestone 3.2 — RustRendererProvider Refactor
 ## Current Status
 
 TASK-023 M3.2 RustRendererProvider Refactor — COMPLETE. All 136 tests pass. All quality gates clean. Ready for M3.3 — RendererManager.
+
+---
+
+# Session 033
+
+**Date:** 2026-07-24
+
+## Sprint
+Sprint 6
+
+## Goal
+TASK-023 Milestone 3.4 — End-to-End Integration Tests
+
+## Completed
+
+- Created comprehensive integration test suite connecting all Python renderer components into one complete rendering pipeline
+  - 102 tests across 10 sections covering the full `RendererManager → RustRendererProvider → IpcClient → RendererProcess → Rust CLI` pipeline (subprocess boundary mocked only)
+  - WI-1: Full render pipeline (success, failure, metadata, options, command flags, stdin JSON, sequential renders)
+  - WI-2: End-to-end validate flow (success, failure, command flag, stdin data)
+  - WI-3: End-to-end inspect flow (success, failure, metadata extraction, command flag)
+  - WI-4: Progress propagation (single/multiple callbacks, stage values, ordering, progress before success/error)
+  - WI-5: Cancellation propagation (token thread-safety, provider cancel, cleanup)
+  - WI-6: Timeout handling (exception wrapping through IPC layer, cause-chain verification, recovery trigger)
+  - WI-7: Restart and recovery (exception-triggered recovery, exhausted retries, restart counting, health checks)
+  - WI-8: Cross-layer integration (full lifecycle, multi-provider, statistics, concurrent renders, status transitions, serialization, IPC parser, health monitor)
+  - Architecture compliance (no subprocess/json imports in manager, no async, no print, docstrings, mutable globals, no TODO/FIXME/HACK)
+- Built test helper infrastructure: `_req()`, `_ok_json()`, `_err_json()`, `_prog_json()`, `_lines()`, `_mock_popen()`, `_mock_popen_raising()`, `_mock_run()`, `_mock_path()`, `_provider()`, `_manager_and_provider()`, `_sub()` context manager
+
+## Key Findings
+
+- **IpcClient type-erasure**: `IpcClient.send_request()` catches ALL exceptions (including `RendererTimeoutError`) from `process.communicate()` and wraps them in `RendererProviderError`. The specific `RendererTimeoutError` type is erased at the IPC layer. The `except RendererTimeoutError: raise` branch in `RustRendererProvider.render()` is therefore dead code.
+- **Error JSON vs exception distinction**: A `{"success": false}` CLI response becomes `RendererResult(success=False)` — NOT an exception. The manager counts it as `renders_completed`, not `renders_failed`. Recovery only triggers on `RendererProviderError` exceptions.
+- **Windows path normalization**: `Path("/usr/bin/...").resolve()` on Windows converts forward slashes to backslashes. Command assertions must be platform-independent.
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| ruff check | Clean |
+| ruff format --check | Clean |
+| pytest (integration) | 102 passed, 0 failed |
+| pytest (full project) | 8,898 passed, 0 failed |
+
+## Files Modified
+
+| File | Change |
+|---|---|
+| `tests/test_renderer_integration.py` | New — 102 end-to-end integration tests + helper infrastructure |
+
+## Current Status
+
+TASK-023 M3.4 End-to-End Integration — COMPLETE. 102 integration tests connecting all Python renderer components. All quality gates clean. Ready for next task.
+
+---
+
+# Session 032
+
+**Date:** 2026-07-24
+
+## Sprint
+Sprint 6
+
+## Goal
+TASK-023 Milestone 3.3 — RendererManager Orchestration
+
+## Completed
+
+- Implemented `RendererManager` — top-level orchestration layer coordinating multiple `RendererProvider` instances
+  - Provider registry: `register()`, `unregister()`, `get()`, `list_providers()`, `has_provider()`, `default_provider`
+  - Thread-safe render dispatch via `threading.Lock` — concurrent callers are serialised
+  - Recovery policy with configurable max retries, backoff, and auto-restart
+  - Background daemon health monitor thread (configurable interval, enable/disable at runtime)
+  - `validate()` and `inspect()` via duck-typed provider calls
+  - `cancel_all()` — cancels all active renders across all providers
+  - `restart_provider()` — stops, re-registers, health-checks, and validates a provider
+  - `shutdown()` — stops monitor, cancels renders, clears registry (idempotent)
+  - `statistics` property — render counts, success/failure, durations, health checks
+- New types: `RecoveryPolicy` (frozen dataclass), `RenderStatistics` (mutable dataclass with `to_dict()`/`average_render_duration()`), `ProviderEntry` (tracks provider+health+uptime)
+- Updated `renderer/manager/__init__.py` exports
+- Updated `renderer/__init__.py` with manager types in `__all__`
+- 164 unit tests for RendererManager (exceeds ≥150 target)
+- All 8,796 project tests pass — zero regressions
+
+## Key Decisions
+
+- **Duck-typing for extended provider methods** — `validate()`, `inspect()`, and `health_check()` are not on the `RendererProvider` protocol (which only defines `render()`). The manager calls these via duck-typing with `# type: ignore[attr-defined]` to preserve the minimal protocol contract and avoid breaking existing mocks
+- **`RecoveryPolicy` is immutable** — Frozen dataclass prevents accidental mutation of recovery configuration after manager construction
+- **Health monitor is a daemon thread** — Won't prevent process exit; stops gracefully on `shutdown()`
+- **`shutdown()` is idempotent** — Safe to call multiple times; prevents double-free and double-stop
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| ruff check | Clean |
+| ruff format --check | Clean |
+| mypy --strict | 0 errors |
+| pytest (M3.3 manager) | 164 passed, 0 failed |
+| pytest (full project) | 8,796 passed, 0 failed |
+
+## Files Modified
+
+| File | Change |
+|---|---|
+| `renderer/manager/renderer_manager.py` | New — full RendererManager implementation (~1141 lines) |
+| `renderer/manager/__init__.py` | Updated — exports ProviderEntry, RecoveryPolicy, RendererManager, RenderStatistics, RenderStatus |
+| `renderer/__init__.py` | Updated — added manager types to `__all__` |
+| `tests/test_renderer_manager.py` | New — 164 unit tests |
+
+## Current Status
+
+TASK-023 M3.3 RendererManager — COMPLETE. All 164 tests pass. All quality gates clean. Ready for M3.4.
