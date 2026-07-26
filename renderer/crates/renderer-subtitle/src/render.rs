@@ -104,7 +104,7 @@ pub fn render_caption(
 }
 
 /// Renders words onto the frame buffer with optional highlighting.
-pub fn render_words(
+pub(crate) fn render_words(
     frame_buffer: &mut [u8],
     frame_width: u32,
     frame_height: u32,
