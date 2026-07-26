@@ -3064,4 +3064,4 @@ During the CCTO review, **duplicated transform math** was found in `MotionEngine
 
 ## Current Status
 
-TASK-024 M4.4 Transform Composition — COMPLETE. All 641 renderer-motion tests pass (108 new). All ~2,000+ workspace tests pass. All quality gates clean. Ready for M4.5.
+TASK-024 M4.4 Transform Composition — FROZEN (v0.37.0). All 641 renderer-motion tests pass (108 new). All ~2,000+ workspace tests pass. All quality gates clean. Tagged v0.37.0, pushed to origin. M4.4 is frozen — no further modifications permitted.

@@ -2,7 +2,7 @@
 
 **Version:** 0.37.0
 **Sprint:** 7
-**Milestone:** TASK-024 M4.4 Complete — Transform Composition
+**Milestone:** TASK-024 M4.4 FROZEN — Transform Composition
 
 ## Completed
 
@@ -77,7 +77,7 @@
   - Milestone 3.3: RendererManager Orchestration (RecoveryPolicy, RenderStatistics, ProviderEntry, thread-safe dispatch, health monitoring, recovery, cancellation, shutdown, 164 tests)
    - Milestone 3.4: End-to-End Integration Tests (102 tests: full pipeline, validate, inspect, progress, cancellation, timeout, recovery, cross-layer, architecture compliance)
    - Milestone 3.5: Production Hardening (315 tests: stress, stability, determinism, recovery, performance, logging, architecture audit, API stability, IPC deep-dive, parser edge cases, manager lifecycle, recovery policy, cancellation token, validator, process state machine, timeout config, IPC messages, exception hierarchy, concurrent manager operations, model defaults)
-- TASK-024: Motion Engine — Milestones 4.1, 4.2, 4.3 & 4.4 Complete (renderer-motion: presets.rs, compute.rs, easing.rs, animation.rs, interpolator.rs, composition.rs extensions, 641 tests total in crate — 108 new composition tests from M4.4)
+- TASK-024: Motion Engine — Milestones 4.1, 4.2, 4.3 & 4.4 Complete (FROZEN v0.37.0) (renderer-motion: presets.rs, compute.rs, easing.rs, animation.rs, interpolator.rs, composition.rs extensions, 641 tests total in crate — 108 new composition tests from M4.4)
   - Milestone 4.1: Preset Registry and Resolve (8 named presets, resolve_motion(), CameraMotion.1 keyframe support, validate_camera_motion(), validate_preset(), UnknownPreset/InvalidDimensions/DegenerateTransform error variants)
   - Milestone 4.2: Compute Transform (compute_frame_transform(), frame_to_normalized_time(), MotionEngine::evaluate_many(), keyframe time domain bug fix, 64 new tests)
   - Milestone 4.3: Easing Application (Hold animation type, Cubic Bezier Newton-Raphson solver, apply_easing() canonical function, easing override for keyframe motions, bezier_points on Animation, 80 new tests)
@@ -85,7 +85,7 @@
 
 ## Current Task
 
-TASK-024 M4.4 Transform Composition — COMPLETE. 641 tests in renderer-motion crate (108 new from M4.4). All quality gates clean (rustfmt, clippy, cargo test — ~2,000+ tests pass). Ready for M4.5.
+TASK-024 M4.4 Transform Composition — FROZEN (v0.37.0). 641 tests in renderer-motion crate (108 new from M4.4). All quality gates clean (rustfmt, clippy, cargo test — ~2,000+ tests pass). Next: M4.5.
 
 ## Current Sprint
 Sprint 7
@@ -112,7 +112,7 @@ Completed:
 ✅ TASK-024 Motion Engine — Milestone 4.1: Preset Registry and Resolve
 ✅ TASK-024 Motion Engine — Milestone 4.2: Compute Transform
 ✅ TASK-024 Motion Engine — Milestone 4.3: Easing Application
-✅ TASK-024 Motion Engine — Milestone 4.4: Transform Composition
+✅ TASK-024 Motion Engine — Milestone 4.4: Transform Composition (FROZEN v0.37.0)
 
 ## Next Tasks
 
