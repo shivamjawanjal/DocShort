@@ -7,6 +7,112 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.37.0] — 2026-07-26
+
+### Added — TASK-024 Milestone 4.4 — Transform Composition
+
+**Deterministic transform composition engine with parent-child hierarchy support, identity optimization, batch processing, and composition ordering rules.**
+
+- **Composition module** (`composition.rs`) — new module with `TransformComposer` and `CompositionOrder`
+  - `TransformComposer` — stateless, deterministic transform composition engine
+  - `CompositionOrder` — enum: `LeftToRight` (default, root-first), `RightToLeft` (leaf-first)
+  - `compose(transforms, order) -> Transform` — compose transforms in specified order
+  - `compose_parent_child(parent, child) -> Transform` — compose a parent-child pair (core primitive)
+  - `compose_chain(transforms) -> Transform` — compose root-to-leaf chain (root first)
+  - `compose_skipping_identities(transforms) -> Transform` — identity-optimized composition
+  - `compose_skipping_identities_refs(transforms) -> Transform` — reference variant
+  - `compose_to_matrix(transforms) -> TransformMatrix` — compose to affine matrix for pixel ops
+  - `batch_compose(pairs) -> Vec<Transform>` — compose N (parent, child) pairs independently
+  - `batch_compose_into(pairs, output)` — in-place batch compose (zero allocation)
+  - `is_identity(t) -> bool` — detect no-op transforms (excludes anchor per spec)
+  - `identity() -> Transform` — convenience identity constructor
+  - Composition rules: translation=additive, rotation=additive, scale=multiplicative, opacity=multiplicative, visibility=AND, anchor=crop=last-non-default-wins
+  - Serde roundtrip verified, deterministic JSON output
+- **lib.rs updates** — `pub mod composition`, re-exports for `CompositionOrder` + `TransformComposer`, test additions for `no_forbidden_patterns`, `public_types_have_debug_clone`, `re_exports_resolve`
+- **Test suite** — 108 new composition tests: identity equivalence, per-property composition (translation/rotation/scale/opacity/visibility/anchor/crop), ordering (LeftToRight/RightToLeft), identity optimization (skip identity transforms), batch composition, matrix output, determinism (100-run), golden snapshots (3), floating-point stability (epsilon boundary, near-zero scale, very small values, very large scale), edge cases (empty/single/many identities), regression (negative translation, rotation wraparound, boundary values), commutativity/associativity, architecture safety (no unsafe/unwrap/expect/println/TODO/FIXME/easing/interpolation), serde roundtrip, nested scene graph (root→group→element), layer compositing, 1000-pair batch, 100-identity chain, depth-5/10/20/100 chains
+- **Test suite total** — 641 tests in `renderer-motion` crate (from 533); ~2,000+ workspace tests (from ~1,920)
+
+---
+
+## [0.36.0] — 2026-07-25
+
+### Added — TASK-024 Milestone 4.3 — Easing Application
+
+**Easing functions applied throughout the compute pipeline: Hold animation type, Cubic Bezier evaluation with Newton-Raphson solver, canonical `apply_easing()` function, easing override for keyframe motions, and `bezier_points` on Animation.**
+
+- **Easing module** (`easing.rs`) — new `Hold` variant + Cubic Bezier evaluation
+  - `EasingFunction::Hold` — constant value (last keyframe) for entire segment, returns 0.0 for t < 1.0 and 1.0 at t = 1.0
+  - `BezierControlPoints::evaluate(t)` — cubic Bezier evaluation via Newton-Raphson (8 iterations + binary search fallback) for parameter inversion
+  - `apply_easing(t, function, bezier_points) -> f64` — canonical easing dispatcher, used by interpolator; clamps input to [0.0, 1.0]
+  - Serde `Serialize`/`Deserialize` derived for `BezierControlPoints`
+  - 40 new tests: Hold endpoints/clamping/serde, Bezier evaluation for linear/ease/ease-in/ease-out/ease-in-out/overshoot/clamping/determinism/monotonicity, `apply_easing` canonical for all types
+- **Animation module** (`animation.rs`) — `Hold` + Bezier points
+  - `AnimationType::Hold` variant added with `as_str`, `from_name`, `to_easing_function` support
+  - `Animation::bezier_points: Option<BezierControlPoints>` field (skipped in serde when `None`)
+  - `Animation::new_bezier(keyframes, p1, p2) -> Self` — convenience constructor bundling control points
+  - `Animation::with_bezier_points(self, points) -> Self` — builder method
+  - 10 new tests: Hold type serialization, Bezier point construction, serde roundtrip with/without points
+- **Interpolator module** (`interpolator.rs`) — canonical easing path
+  - Replaced inline easing dispatch with `apply_easing()` call; now passes `animation.bezier_points()` through
+  - 20 new tests: Hold interpolation (constant at quarter/99%/end, multi-segment, position/scale/rotation), Bezier interpolation (CSS ease/endpoints/position/monotonicity), easing types through full transform pipeline, determinism
+- **Compute module** (`compute.rs`) — easing override for keyframe motions
+  - `resolve_keyframe_motion()` now accepts `easing_override: Option<AnimationType>` parameter; applies override to all generated animations (position, scale, rotation)
+  - Unknown easing returns `MotionError::UnsupportedEasing` (does not fall back silently)
+  - 15 new tests: linear/ease-in/ease-out/ease-in-out/hold override, hold at 99% still initial, unknown easing error, first-frame identity, end-frame reach target, determinism, rotation/zoom preservation
+- **Presets module** (`presets.rs`) — easing override propagated to keyframe motions
+  - `resolve_motion()` now calls `resolve_easing_override()` before `resolve_keyframe_motion()` for keyframe-based CameraMotions
+- **Re-exports** (`lib.rs`) — `apply_easing` added to public API
+- **Test suite** — 533 tests in `renderer-motion` (from 453); ~1,920 workspace tests (from 1,840)
+
+### Added — TASK-024 Milestone 4.2 — Compute Transform
+
+**Per-frame transform computation pipeline: `compute_frame_transform()` resolves CameraMotion to Transform at any frame, with batch evaluation via `MotionEngine::evaluate_many()`.**
+
+- **Compute module** (`compute.rs`) — new module with primary render-pipeline entry point
+  - `compute_frame_transform(motion, frame_index, total_frames, fps) -> Result<Transform, MotionError>` — converts CameraMotion + frame position to a Transform for rendering
+  - `resolve_camera_motion_1(motion, total_frames, fps) -> Result<Vec<Animation>, MotionError>` — named alias for `resolve_motion()` in compute pipeline
+  - `frame_to_normalized_time(frame_index, total_frames) -> f64` — frame-to-[0.0, 1.0] conversion utility
+  - Edge cases: `total_frames == 0` → identity, `frame_index > total_frames` → clamped, `fps == 0` → time defaults to 0.0
+  - 46 unit tests covering presets, keyframe interpolation, edge cases, determinism, and transform correctness
+- **Batch evaluation** (`motion.rs`) — `MotionEngine::evaluate_many(animations, times) -> Result<Vec<Transform>, MotionError>`
+  - Validates animation set once, evaluates all time points, returns `Vec<Transform>`
+  - 6 new tests: empty inputs, batch-vs-individual equivalence, 720-frame batch, determinism, empty times
+- **Bug fix** — `resolve_keyframe_motion()` no longer normalizes keyframe times to [0.0, 1.0]; keyframes are kept in raw seconds to match preset animation time domain and evaluator expectations
+- **Re-exports** (`lib.rs`) — `compute_frame_transform`, `frame_to_normalized_time`, `resolve_camera_motion_1`
+- **Test suite** — 1,840 Rust workspace tests (from 1,747); 453 tests in renderer-motion (from 389)
+
+### Added — TASK-024 Milestone 4.1 — Preset Registry and Resolve
+
+**Preset registry mapping 8 AITL CameraMotion named presets to animation curves, with `resolve_motion()` public API, CameraMotion.1 keyframe support, and comprehensive validation.**
+
+- **Preset Registry** (`presets.rs`) — new module with `PRESET_REGISTRY` immutable HashMap (`once_cell::sync::Lazy`)
+  - 8 named presets: `push-in`, `push-out`, `slow-in`, `slow-out`, `pan-left`, `pan-right`, `static`, `drift`
+  - `resolve_motion(motion, total_frames, fps) -> Result<Vec<Animation>, MotionError>` — converts `CameraMotion` to animation curves
+  - `resolve_keyframe_motion(motion) -> Result<Vec<Animation>, MotionError>` — CameraMotion.1 keyframe support with validation
+  - `build_preset_animation(preset_name, total_frames, fps, easing_override) -> Result<Vec<Animation>, MotionError>` — preset construction
+  - `resolve_easing_override(override_name, default) -> Result<EasingFunction, MotionError>` — easing override support
+  - `is_known_preset(name) -> bool` — fast lookup
+  - `known_preset_names() -> Vec<&str>` — test-only sorted name list
+  - `MAX_PRESET_ZOOM` constant (1.3)
+- **Error variants** (`error.rs`) — 3 new variants: `UnknownPreset(String)`, `InvalidDimensions { width, height }`, `DegenerateTransform`
+  - `Display` implementations for all new variants
+  - `From<MotionError> for RenderError` updated with new variant arms
+- **Validator extensions** (`validator.rs`) — new constants and validation methods:
+  - Constants: `MAX_KEYFRAMES` (100), `MAX_ANIMATIONS` (10), `MAX_ROTATION_DEGREES` (360.0), `MAX_SCALE` (10.0), `MIN_SCALE` (0.1)
+  - `validate_camera_motion(motion)` — validates type, keyframe count/order/zoom/rotation
+  - `validate_preset(name)` — validates preset name against registry
+- **Re-exports** (`lib.rs`) — new public API items: `resolve_motion`, validation constants, `presets::is_known_preset`, `presets::known_preset_names`, `presets::MAX_PRESET_ZOOM`
+- **Dependencies** (`Cargo.toml`) — added `once_cell.workspace`, `image.workspace`, dev-dependencies: `criterion.workspace`, `insta.workspace`
+- **Test suite** — 389 tests in `renderer-motion` (from 292):
+  - `presets.rs` — 57 tests covering all presets, resolve_motion, keyframe resolution, easing overrides, determinism, drift combination, error cases, serde roundtrips
+  - `error.rs` — 10 new tests for UnknownPreset, InvalidDimensions, DegenerateTransform Display and conversion
+  - `validator.rs` — 25 new tests for CameraMotion validation, preset validation, boundary conditions
+  - `lib.rs` — architecture audit and re-export tests updated
+
+### Changed
+
+- All 1,840 Rust workspace tests pass — zero regressions
+
 ## [0.35.0] — 2026-07-25
 
 ### Added — TASK-023 Milestone 3.5 — Production Hardening

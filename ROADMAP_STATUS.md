@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-25 (Sprint 6 — TASK-023 Rust Renderer M3.5 Production Hardening Complete)
+**Last Updated:** 2026-07-26 (Sprint 7 — TASK-024 Motion Engine M4.4 Transform Composition Complete)
 
 ---
 
@@ -40,8 +40,8 @@
 | Component | Status | Task | Notes |
 |---|---|---|---|
 | Renderer Python Module | ✅ Milestones 1, 2, 3 | TASK-022 | Python control interface + Asset Loader subsystem + Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer, 671 tests) |
-| Renderer (Rust) | ✅ Milestones 1, 2.1–2.6, 3.3, 3.4, 3.5 Complete | TASK-023 | Architecture & subprocess bridge (M1: 148 Python tests) + Core (M2.1: renderer-core, 91 tests) + Timeline (M2.2: renderer-timeline, 212 tests) + Image (M2.3: renderer-image, 253 tests) + Motion (M2.4: renderer-motion, 292 tests) + Effects (273 tests) + Compositor (226 tests) + Subtitle (54 tests) + Audio (42 tests) + Encoder (40 tests) + Exporter (32 tests) + IPC/CLI (M2.5: 40 unit + 29 integration + 7 golden tests + 6 benchmarks) + Hardening (M2.6: 60 tests, CI pipeline, 11 READMEs) + RendererManager (M3.3: 164 tests) + End-to-End Integration (M3.4: 102 tests) + Production Hardening (M3.5: 315 tests) — 1,679 Rust tests + 717 Python tests total |
-| Motion Engine | ⬜️ Pending | TASK-024 | Pure Rust, no Python dependencies |
+| Renderer (Rust) | ✅ Milestones 1, 2.1–2.6, 3.3, 3.4, 3.5 Complete | TASK-023 | Architecture & subprocess bridge (M1: 148 Python tests) + Core (M2.1: renderer-core, 91 tests) + Timeline (M2.2: renderer-timeline, 212 tests) + Image (M2.3: renderer-image, 253 tests) + Motion (M2.4: renderer-motion, 453 tests) + Effects (273 tests) + Compositor (226 tests) + Subtitle (54 tests) + Audio (42 tests) + Encoder (40 tests) + Exporter (32 tests) + IPC/CLI (M2.5: 40 unit + 29 integration + 7 golden tests + 6 benchmarks) + Hardening (M2.6: 60 tests, CI pipeline, 11 READMEs) + RendererManager (M3.3: 164 tests) + End-to-End Integration (M3.4: 102 tests) + Production Hardening (M3.5: 315 tests) — 1,840 Rust tests + 717 Python tests total |
+| Motion Engine | ✅ Milestone 4.4 Complete | TASK-024 | Transform Composition: TransformComposer, CompositionOrder, compose/chain/skip-identities/batch/to-matrix, is_identity(). 641 tests in renderer-motion crate. Easing Application: Hold, Cubic Bezier, apply_easing(). Preset Registry: 8 named presets, resolve_motion(). Compute Transform: compute_frame_transform(). |
 | Camera Engine | ⬜️ Pending | TASK-025 | Pure Rust |
 | Effects Engine | ⬜️ Pending | TASK-026 | Pure Rust |
 | Subtitle Engine | ⬜️ Pending | TASK-027 | Pure Rust |

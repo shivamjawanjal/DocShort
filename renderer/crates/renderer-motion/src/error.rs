@@ -53,6 +53,15 @@ pub enum MotionError {
 
     /// Internal error (unexpected condition).
     Internal { message: String },
+
+    /// Unknown motion preset name — not found in the preset registry.
+    UnknownPreset(String),
+
+    /// Invalid output dimensions — zero or exceeds maximum allowed.
+    InvalidDimensions { width: u32, height: u32 },
+
+    /// Degenerate transform — affine matrix has zero determinant.
+    DegenerateTransform,
 }
 
 impl fmt::Display for MotionError {
@@ -76,6 +85,13 @@ impl fmt::Display for MotionError {
             }
             Self::TransformError { message } => write!(f, "Transform error: {message}"),
             Self::Internal { message } => write!(f, "Internal motion error: {message}"),
+            Self::UnknownPreset(name) => write!(f, "Unknown motion preset: {name}"),
+            Self::InvalidDimensions { width, height } => {
+                write!(f, "Invalid dimensions: {width}x{height}")
+            }
+            Self::DegenerateTransform => {
+                write!(f, "Degenerate transform: zero determinant")
+            }
         }
     }
 }
@@ -84,10 +100,23 @@ impl std::error::Error for MotionError {}
 
 impl From<MotionError> for RenderError {
     fn from(err: MotionError) -> Self {
-        RenderError::Validation {
-            message: err.to_string(),
-            stage: "motion".into(),
-            path: None,
+        match err {
+            MotionError::UnknownPreset(_) => RenderError::Validation {
+                message: err.to_string(),
+                stage: "motion".into(),
+                path: None,
+            },
+            MotionError::InvalidDimensions { .. } | MotionError::DegenerateTransform => {
+                RenderError::Internal {
+                    message: err.to_string(),
+                    stage: "motion".into(),
+                }
+            }
+            _ => RenderError::Validation {
+                message: err.to_string(),
+                stage: "motion".into(),
+                path: None,
+            },
         }
     }
 }
@@ -210,6 +239,125 @@ mod tests {
         };
         let render_err: RenderError = err.into();
         assert!(render_err.to_string().contains("dup"));
+    }
+
+    // ------------------------------------------------------------------
+    // New error variant tests (TASK-024 M4.1)
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn unknown_preset_display() {
+        let err = MotionError::UnknownPreset("spring".into());
+        assert_eq!(err.to_string(), "Unknown motion preset: spring");
+    }
+
+    #[test]
+    fn unknown_preset_is_debug() {
+        let err = MotionError::UnknownPreset("test".into());
+        let debug = format!("{err:?}");
+        assert!(debug.contains("UnknownPreset"));
+    }
+
+    #[test]
+    fn unknown_preset_to_render_error() {
+        let err = MotionError::UnknownPreset("bad".into());
+        let render_err: RenderError = err.into();
+        assert_eq!(render_err.stage(), "motion");
+    }
+
+    #[test]
+    fn invalid_dimensions_display() {
+        let err = MotionError::InvalidDimensions {
+            width: 0,
+            height: 1080,
+        };
+        assert_eq!(err.to_string(), "Invalid dimensions: 0x1080");
+    }
+
+    #[test]
+    fn invalid_dimensions_is_debug() {
+        let err = MotionError::InvalidDimensions {
+            width: 1920,
+            height: 0,
+        };
+        let debug = format!("{err:?}");
+        assert!(debug.contains("InvalidDimensions"));
+    }
+
+    #[test]
+    fn invalid_dimensions_to_render_error() {
+        let err = MotionError::InvalidDimensions {
+            width: 0,
+            height: 0,
+        };
+        let render_err: RenderError = err.into();
+        assert_eq!(render_err.stage(), "motion");
+    }
+
+    #[test]
+    fn degenerate_transform_display() {
+        let err = MotionError::DegenerateTransform;
+        assert_eq!(err.to_string(), "Degenerate transform: zero determinant");
+    }
+
+    #[test]
+    fn degenerate_transform_is_debug() {
+        let err = MotionError::DegenerateTransform;
+        let debug = format!("{err:?}");
+        assert!(debug.contains("DegenerateTransform"));
+    }
+
+    #[test]
+    fn degenerate_transform_to_render_error() {
+        let err = MotionError::DegenerateTransform;
+        let render_err: RenderError = err.into();
+        assert_eq!(render_err.stage(), "motion");
+    }
+
+    #[test]
+    fn all_error_variants_display_not_empty() {
+        let errors = vec![
+            MotionError::InvalidKeyframe {
+                message: "test".into(),
+            },
+            MotionError::DuplicateTimestamp {
+                message: "test".into(),
+            },
+            MotionError::NegativeScale {
+                message: "test".into(),
+            },
+            MotionError::InvalidOpacity {
+                message: "test".into(),
+            },
+            MotionError::BrokenAnimationRange {
+                message: "test".into(),
+            },
+            MotionError::OutOfRange {
+                message: "test".into(),
+            },
+            MotionError::UnsupportedEasing {
+                message: "test".into(),
+            },
+            MotionError::UnsupportedAnimationType {
+                message: "test".into(),
+            },
+            MotionError::TransformError {
+                message: "test".into(),
+            },
+            MotionError::Internal {
+                message: "test".into(),
+            },
+            MotionError::UnknownPreset("test".into()),
+            MotionError::InvalidDimensions {
+                width: 0,
+                height: 0,
+            },
+            MotionError::DegenerateTransform,
+        ];
+        for err in &errors {
+            let s = err.to_string();
+            assert!(!s.is_empty(), "error display must not be empty");
+        }
     }
 
     // ------------------------------------------------------------------

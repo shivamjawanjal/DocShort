@@ -34,7 +34,7 @@
 //! ```
 
 use crate::animation::Animation;
-use crate::easing::{evaluate_easing, EasingFunction};
+use crate::easing::apply_easing;
 use crate::error::MotionError;
 use crate::keyframe::KeyframeProperty;
 use crate::transform::{CropRect, Transform};
@@ -95,13 +95,10 @@ impl Interpolator {
             (time - kf_before.time) / (kf_after.time - kf_before.time)
         };
 
-        // Apply easing
+        // Apply easing via canonical path
         let easing_fn = animation.animation_type().to_easing_function();
-        let eased_t = if easing_fn == EasingFunction::Bezier {
-            t // Bezier without control points defaults to linear
-        } else {
-            evaluate_easing(easing_fn, t)
-        };
+        let bezier_pts = animation.bezier_points();
+        let eased_t = apply_easing(t, easing_fn, bezier_pts);
 
         Self::interpolate_values(&kf_before.property, &kf_after.property, eased_t)
     }
@@ -1090,6 +1087,405 @@ mod tests {
         match prop {
             KeyframeProperty::Opacity(v) => assert!((v - 0.5).abs() < 1e-10),
             _ => panic!("expected Opacity"),
+        }
+    }
+
+    // ==================================================================
+    // Hold interpolation tests
+    // ==================================================================
+
+    #[test]
+    fn hold_interpolation_constant_at_quarter() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+        );
+        let prop = Interpolator::interpolate_property(&anim, 0.25).unwrap();
+        match prop {
+            KeyframeProperty::Opacity(v) => assert!(
+                v.abs() < f64::EPSILON,
+                "hold at t=0.25 should be 0.0, got {v}"
+            ),
+            _ => panic!("expected Opacity"),
+        }
+    }
+
+    #[test]
+    fn hold_interpolation_constant_at_99_percent() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+        );
+        let prop = Interpolator::interpolate_property(&anim, 0.99).unwrap();
+        match prop {
+            KeyframeProperty::Opacity(v) => assert!(
+                v.abs() < f64::EPSILON,
+                "hold at t=0.99 should be 0.0, got {v}"
+            ),
+            _ => panic!("expected Opacity"),
+        }
+    }
+
+    #[test]
+    fn hold_interpolation_at_end_returns_end() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+        );
+        let prop = Interpolator::interpolate_property(&anim, 1.0).unwrap();
+        match prop {
+            KeyframeProperty::Opacity(v) => assert!(
+                (v - 1.0).abs() < f64::EPSILON,
+                "hold at t=1.0 should be 1.0, got {v}"
+            ),
+            _ => panic!("expected Opacity"),
+        }
+    }
+
+    #[test]
+    fn hold_interpolation_position() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Position { x: 0.0, y: 0.0 }),
+                Keyframe::new(1.0, KeyframeProperty::Position { x: 1.0, y: 1.0 }),
+            ],
+        );
+        let prop = Interpolator::interpolate_property(&anim, 0.5).unwrap();
+        match prop {
+            KeyframeProperty::Position { x, y } => {
+                assert!(x.abs() < f64::EPSILON, "hold position x should be 0.0");
+                assert!(y.abs() < f64::EPSILON, "hold position y should be 0.0");
+            }
+            _ => panic!("expected Position"),
+        }
+    }
+
+    #[test]
+    fn hold_interpolation_scale() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(
+                    0.0,
+                    KeyframeProperty::Scale {
+                        scale_x: 1.0,
+                        scale_y: 1.0,
+                    },
+                ),
+                Keyframe::new(
+                    1.0,
+                    KeyframeProperty::Scale {
+                        scale_x: 2.0,
+                        scale_y: 3.0,
+                    },
+                ),
+            ],
+        );
+        let prop = Interpolator::interpolate_property(&anim, 0.75).unwrap();
+        match prop {
+            KeyframeProperty::Scale { scale_x, scale_y } => {
+                assert!((scale_x - 1.0).abs() < f64::EPSILON);
+                assert!((scale_y - 1.0).abs() < f64::EPSILON);
+            }
+            _ => panic!("expected Scale"),
+        }
+    }
+
+    #[test]
+    fn hold_interpolation_rotation() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Rotation(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Rotation(90.0)),
+            ],
+        );
+        let prop = Interpolator::interpolate_property(&anim, 0.5).unwrap();
+        match prop {
+            KeyframeProperty::Rotation(v) => assert!(
+                v.abs() < f64::EPSILON,
+                "hold rotation should be 0.0, got {v}"
+            ),
+            _ => panic!("expected Rotation"),
+        }
+    }
+
+    #[test]
+    fn hold_interpolation_multi_segment() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(0.5, KeyframeProperty::Opacity(0.5)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+        );
+        // In first segment: should hold at 0.0
+        let prop1 = Interpolator::interpolate_property(&anim, 0.25).unwrap();
+        match prop1 {
+            KeyframeProperty::Opacity(v) => assert!(v.abs() < f64::EPSILON),
+            _ => panic!("expected Opacity"),
+        }
+        // At boundary t=0.5: clamp returns 0.5 (boundary)
+        let prop2 = Interpolator::interpolate_property(&anim, 0.5).unwrap();
+        match prop2 {
+            KeyframeProperty::Opacity(v) => assert!((v - 0.5).abs() < f64::EPSILON),
+            _ => panic!("expected Opacity"),
+        }
+        // In second segment: should hold at 0.5
+        let prop3 = Interpolator::interpolate_property(&anim, 0.75).unwrap();
+        match prop3 {
+            KeyframeProperty::Opacity(v) => assert!((v - 0.5).abs() < f64::EPSILON),
+            _ => panic!("expected Opacity"),
+        }
+    }
+
+    // ==================================================================
+    // Bezier interpolation tests with control points
+    // ==================================================================
+
+    #[test]
+    fn bezier_interpolation_with_css_ease() {
+        let anim = Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+            (0.25, 0.1),
+            (0.25, 1.0),
+        );
+        let prop = Interpolator::interpolate_property(&anim, 0.5).unwrap();
+        match prop {
+            KeyframeProperty::Opacity(v) => {
+                // CSS ease: at t=0.5, the value should differ from 0.5
+                assert!(v > 0.0 && v < 1.0, "bezier opacity out of range: {v}");
+                assert!(
+                    (v - 0.5).abs() > 0.01,
+                    "CSS ease should differ from linear at t=0.5"
+                );
+            }
+            _ => panic!("expected Opacity"),
+        }
+    }
+
+    #[test]
+    fn bezier_interpolation_endpoints() {
+        let anim = Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+            (0.42, 0.0),
+            (0.58, 1.0),
+        );
+        let at_start = Interpolator::interpolate_property(&anim, 0.0).unwrap();
+        let at_end = Interpolator::interpolate_property(&anim, 1.0).unwrap();
+        match at_start {
+            KeyframeProperty::Opacity(v) => assert!(v.abs() < f64::EPSILON),
+            _ => panic!("expected Opacity"),
+        }
+        match at_end {
+            KeyframeProperty::Opacity(v) => assert!((v - 1.0).abs() < f64::EPSILON),
+            _ => panic!("expected Opacity"),
+        }
+    }
+
+    #[test]
+    fn bezier_interpolation_position() {
+        let anim = Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Position { x: 0.0, y: 0.0 }),
+                Keyframe::new(1.0, KeyframeProperty::Position { x: 1.0, y: 1.0 }),
+            ],
+            (0.0, 0.0),
+            (1.0, 1.0), // linear bezier
+        );
+        let prop = Interpolator::interpolate_property(&anim, 0.5).unwrap();
+        match prop {
+            KeyframeProperty::Position { x, y } => {
+                assert!(
+                    (x - 0.5).abs() < 1e-6,
+                    "linear bezier position x should be 0.5"
+                );
+                assert!(
+                    (y - 0.5).abs() < 1e-6,
+                    "linear bezier position y should be 0.5"
+                );
+            }
+            _ => panic!("expected Position"),
+        }
+    }
+
+    #[test]
+    fn bezier_interpolation_through_transform() {
+        let animations = vec![Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+            (0.42, 0.0),
+            (0.58, 1.0),
+        )];
+        let transform = Interpolator::interpolate_transform(&animations, 0.5).unwrap();
+        assert!(transform.opacity > 0.0 && transform.opacity < 1.0);
+    }
+
+    #[test]
+    fn bezier_interpolation_monotonic() {
+        let anim = Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+            (0.25, 0.1),
+            (0.25, 1.0),
+        );
+        let mut prev = -1.0_f64;
+        for i in 1..=50 {
+            let t = i as f64 / 50.0;
+            let prop = Interpolator::interpolate_property(&anim, t).unwrap();
+            let val = match prop {
+                KeyframeProperty::Opacity(v) => v,
+                _ => panic!("expected Opacity"),
+            };
+            assert!(
+                val >= prev,
+                "bezier interpolation not monotonic at t={t}: prev={prev}, val={val}"
+            );
+            prev = val;
+        }
+    }
+
+    // ==================================================================
+    // Easing override integration tests
+    // ==================================================================
+
+    #[test]
+    fn easing_types_through_full_transform() {
+        let easing_types = [
+            AnimationType::Linear,
+            AnimationType::EaseIn,
+            AnimationType::EaseOut,
+            AnimationType::EaseInOut,
+        ];
+
+        for atype in &easing_types {
+            let animations = vec![Animation::new(
+                *atype,
+                vec![
+                    Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                    Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+                ],
+            )];
+            let transform = Interpolator::interpolate_transform(&animations, 0.5).unwrap();
+            assert!(
+                transform.opacity >= 0.0 && transform.opacity <= 1.0,
+                "type={atype} opacity out of range: {}",
+                transform.opacity
+            );
+        }
+    }
+
+    #[test]
+    fn hold_through_full_transform() {
+        let animations = vec![
+            Animation::new(
+                AnimationType::Hold,
+                vec![
+                    Keyframe::new(0.0, KeyframeProperty::Position { x: 0.0, y: 0.0 }),
+                    Keyframe::new(1.0, KeyframeProperty::Position { x: 1.0, y: 1.0 }),
+                ],
+            ),
+            Animation::new(
+                AnimationType::Hold,
+                vec![
+                    Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                    Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+                ],
+            ),
+        ];
+        let transform = Interpolator::interpolate_transform(&animations, 0.5).unwrap();
+        assert!(transform.translate_x.abs() < f64::EPSILON);
+        assert!(transform.translate_y.abs() < f64::EPSILON);
+        assert!(transform.opacity.abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn bezier_with_different_control_points() {
+        let configs = [
+            ((0.25, 0.1, 0.25, 1.0), "CSS ease"),
+            ((0.42, 0.0, 1.0, 1.0), "CSS ease-in"),
+            ((0.0, 0.0, 0.58, 1.0), "CSS ease-out"),
+            ((0.42, 0.0, 0.58, 1.0), "CSS ease-in-out"),
+        ];
+
+        for ((x1, y1, x2, y2), name) in &configs {
+            let anim = Animation::new_bezier(
+                vec![
+                    Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                    Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+                ],
+                (*x1, *y1),
+                (*x2, *y2),
+            );
+            let at_zero = Interpolator::interpolate_property(&anim, 0.0).unwrap();
+            let at_one = Interpolator::interpolate_property(&anim, 1.0).unwrap();
+            match at_zero {
+                KeyframeProperty::Opacity(v) => {
+                    assert!(v.abs() < 1e-6, "{name}: expected 0.0 at t=0, got {v}")
+                }
+                _ => panic!("expected Opacity"),
+            }
+            match at_one {
+                KeyframeProperty::Opacity(v) => assert!(
+                    (v - 1.0).abs() < 1e-6,
+                    "{name}: expected 1.0 at t=1, got {v}"
+                ),
+                _ => panic!("expected Opacity"),
+            }
+        }
+    }
+
+    #[test]
+    fn hold_deterministic() {
+        let anim = Animation::new(
+            AnimationType::Hold,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.3)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(0.9)),
+            ],
+        );
+        for t in [0.0, 0.25, 0.5, 0.75, 0.99] {
+            let r1 = Interpolator::interpolate_property(&anim, t).unwrap();
+            let r2 = Interpolator::interpolate_property(&anim, t).unwrap();
+            assert_eq!(r1, r2, "Hold not deterministic at t={t}");
+        }
+    }
+
+    #[test]
+    fn bezier_deterministic_interpolation() {
+        let anim = Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+            (0.25, 0.1),
+            (0.25, 1.0),
+        );
+        for t in [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0] {
+            let r1 = Interpolator::interpolate_property(&anim, t).unwrap();
+            let r2 = Interpolator::interpolate_property(&anim, t).unwrap();
+            assert_eq!(r1, r2, "Bezier not deterministic at t={t}");
         }
     }
 }

@@ -13,3 +13,9 @@ serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 indexmap.workspace = true
+once_cell.workspace = true
+image.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+insta.workspace = true

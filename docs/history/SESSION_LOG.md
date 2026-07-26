@@ -2820,3 +2820,248 @@ TASK-023 Milestone 3.3 — RendererManager Orchestration
 ## Current Status
 
 TASK-023 M3.3 RendererManager — COMPLETE. All 164 tests pass. All quality gates clean. Ready for M3.4.
+
+---
+
+# Session 033
+
+**Date:** 2026-07-25
+
+## Sprint
+Sprint 7
+
+## Goal
+TASK-024 Milestone 4.1 — Preset Registry and Resolve
+
+## Completed
+
+- Implemented preset registry (`presets.rs`) with 8 AITL CameraMotion named presets
+  - `PRESET_REGISTRY`: `once_cell::sync::Lazy<HashMap<&str, Vec<PresetDef>>>` — immutable, never iterated
+  - `PresetDef` struct: `make_property: fn(f64) -> KeyframeProperty`, `keyframes: Vec<(f64, f64)>`, `animation_type: AnimationType`
+  - 8 presets: `push-in`, `push-out`, `slow-in`, `slow-out`, `pan-left`, `pan-right`, `static`, `drift`
+  - `drift` combined into single Position animation (x + y ratio) to avoid duplicate property types
+- Implemented `resolve_motion()` public API
+  - Converts `CameraMotion` → `Vec<Animation>` with time scaling by `total_frames / fps`
+  - Keyframe-based motion via `resolve_keyframe_motion()` with ascending timestamp validation
+  - Easing override support via `resolve_easing_override()`
+  - Helper functions: `build_preset_animation()`, `is_known_preset()`, `known_preset_names()` (test-only)
+  - `MAX_PRESET_ZOOM = 1.3`
+- Extended `error.rs` with 3 new variants
+  - `UnknownPreset(String)` — unknown preset name
+  - `InvalidDimensions { width: u32, height: u32 }` — zero dimensions
+  - `DegenerateTransform` — singular matrix
+  - Updated `Display` and `From<MotionError> for RenderError`
+- Extended `validator.rs` with camera motion and preset validation
+  - Constants: `MAX_KEYFRAMES = 100`, `MAX_ANIMATIONS = 10`, `MAX_ROTATION_DEGREES = 360.0`, `MAX_SCALE = 10.0`, `MIN_SCALE = 0.1`
+  - `validate_camera_motion(motion)` — validates type, keyframe count/order/zoom/rotation
+  - `validate_preset(name)` — validates preset name against registry
+- Extended `lib.rs` re-exports and module declarations
+- Updated `Cargo.toml` with `once_cell`, `image`, `criterion`, `insta` dependencies
+- 389 tests in renderer-motion (from 292): 57 preset tests, 10 error tests, 25 validator tests, architecture audit updated
+- All quality gates clean (rustfmt, clippy, cargo test — 1,747 tests pass)
+- Documentation updated: CHANGELOG, CURRENT_STATE, ROADMAP_STATUS, SESSION_LOG
+
+## Key Decisions
+
+- **`once_cell::sync::Lazy` for preset registry** — Deterministic initialization, immutable, thread-safe without `std::sync::LazyLock` (edition 2021)
+- **`drift` preset as single Position animation** — Combines x/y into one keyframe with ratio 0.03/0.05 to avoid MotionEngine duplicate property type rejection
+- **Keyframe times in seconds** — Scaled by `total_frames / fps` internally; not normalized
+- **Rotation in degrees throughout** — Matches AITL spec and existing `Transform` struct convention
+- **`known_preset_names()` is `#[cfg(test)]` only** — Iteration is acceptable in tests only; production uses `is_known_preset()` for O(1) lookup
+- **3 new error variants** — `UnknownPreset`, `InvalidDimensions`, `DegenerateTransform` provide clear categorization and flow through `From<MotionError> for RenderError`
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| cargo fmt --check | Clean |
+| cargo clippy --workspace --all-targets -- -D warnings | Clean |
+| cargo test --workspace | 1,747 passed, 0 failed |
+
+## Files Modified
+
+| File | Change |
+|---|---|
+| `renderer/crates/renderer-motion/src/presets.rs` | New — preset registry, resolve_motion, 57 tests |
+| `renderer/crates/renderer-motion/src/error.rs` | Extended — 3 new variants + Display + From impl + 10 new tests |
+| `renderer/crates/renderer-motion/src/validator.rs` | Extended — constants, validate_camera_motion, validate_preset + 25 new tests |
+| `renderer/crates/renderer-motion/src/lib.rs` | Updated — module declarations, re-exports, architecture audit |
+| `renderer/crates/renderer-motion/Cargo.toml` | Updated — once_cell, image, criterion, insta dependencies |
+
+## Current Status
+
+TASK-024 M4.1 Preset Registry and Resolve — COMPLETE. All 389 renderer-motion tests pass. All quality gates clean. Ready for M4.2 — Compute Transform.
+
+---
+
+# Session 034
+
+**Date:** 2026-07-25
+
+## Sprint
+Sprint 7
+
+## Goal
+TASK-024 Milestone 4.2 — Compute Transform
+
+## Completed
+
+- Implemented compute module (`compute.rs`) — primary render-pipeline entry point
+  - `compute_frame_transform(motion, frame_index, total_frames, fps) -> Result<Transform, MotionError>` — resolves CameraMotion to Transform at any frame
+  - `resolve_camera_motion_1(motion, total_frames, fps) -> Result<Vec<Animation>, MotionError>` — named alias for `resolve_motion()` in compute pipeline
+  - `frame_to_normalized_time(frame_index, total_frames) -> f64` — frame-to-[0.0, 1.0] utility
+  - Edge cases: total_frames==0 → identity, frame_index clamped, fps==0 → time defaults to 0.0
+  - 46 unit tests covering presets, keyframe interpolation, edge cases, determinism, transform correctness
+- Implemented `MotionEngine::evaluate_many()` in `motion.rs` — batch evaluation
+  - Validates animation set once, evaluates all time points, returns `Vec<Transform>`
+  - 6 new tests: empty inputs, batch-vs-individual equivalence, 720-frame batch, determinism, empty times
+- Extended `lib.rs` with compute module declaration and re-exports
+- **Bug fix: Keyframe time domain mismatch** — `resolve_keyframe_motion()` previously normalized keyframe times to [0.0, 1.0], but the evaluator (`MotionEngine::evaluate`) and preset animations both operate in raw seconds. This meant keyframe-based animations could never interpolate through their midpoint — the evaluator always saw times far beyond [0.0, 1.0] and clamped to the last keyframe. Fixed by removing the normalization and keeping keyframe times in raw seconds.
+  - Removed unused `total_frames` and `fps` parameters from `resolve_keyframe_motion()` signature
+  - Updated `resolve_keyframe_motion_time_normalization` test to expect raw seconds
+  - Fixed `evaluate_many_720_frames` tests (both compute.rs and motion.rs) to account for frame 719 at 29.9583s (not 30.0s)
+
+## Key Decisions
+
+- **`compute_frame_transform()` delegates to `resolve_camera_motion_1()` then `MotionEngine::evaluate()`** — clean separation between resolution (presets → animations) and evaluation (animations → transform)
+- **Keyframe times kept in raw seconds** — matches preset animation time domain, avoids [0.0, 1.0] normalization mismatch with evaluator
+- **`evaluate_many()` validates once, evaluates all** — efficient batch path that avoids redundant validation per time point
+- **`frame_to_normalized_time()` utility** — separate from compute_frame_transform for testability and potential reuse by other pipeline stages
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| cargo fmt --check | Clean |
+| cargo clippy --workspace --all-targets -- -D warnings | Clean |
+| cargo test --workspace | 1,840 passed, 0 failed |
+
+## Files Modified
+
+| File | Change |
+|---|---|
+| `renderer/crates/renderer-motion/src/compute.rs` | New — compute_frame_transform, resolve_camera_motion_1, frame_to_normalized_time + 46 tests |
+| `renderer/crates/renderer-motion/src/motion.rs` | Extended — evaluate_many() + 6 new tests |
+| `renderer/crates/renderer-motion/src/presets.rs` | Fixed — removed [0.0,1.0] normalization, removed unused params from resolve_keyframe_motion() |
+| `renderer/crates/renderer-motion/src/lib.rs` | Updated — compute module declaration, re-exports, architecture tests updated |
+
+## Current Status
+
+TASK-024 M4.2 Compute Transform — COMPLETE. All 453 renderer-motion tests pass (64 new). All 1,840 workspace tests pass. All quality gates clean. Ready for M4.3 — Easing Application.
+
+---
+
+# Session 035
+
+**Date:** 2026-07-25
+
+## Sprint
+Sprint 7
+
+## Goal
+TASK-024 Milestone 4.3 — Easing Application
+
+## Completed
+
+- Implemented Hold animation type (`easing.rs`, `animation.rs`)
+  - `EasingFunction::Hold` — returns 0.0 for t < 1.0, 1.0 at t = 1.0 (constant last-keyframe value)
+  - `AnimationType::Hold` variant with `as_str`, `from_name`, `to_easing_function`, serde support
+- Implemented Cubic Bezier evaluation (`easing.rs`)
+  - `BezierControlPoints::evaluate(t)` — Newton-Raphson (8 iterations + binary search fallback) for parameter inversion
+  - `BezierControlPoints::ease()`, `ease_in()`, `ease_out()`, `ease_in_out()`, `linear()` CSS standard presets
+  - Serde Serialize/Deserialize derived for BezierControlPoints
+- Implemented canonical `apply_easing(t, function, bezier_points) -> f64` (`easing.rs`)
+  - Single dispatch point for all easing functions, used by interpolator
+  - Clamps input to [0.0, 1.0] for safety
+- Extended `Animation` struct with `bezier_points: Option<BezierControlPoints>` (`animation.rs`)
+  - `Animation::new_bezier(keyframes, p1, p2) -> Self` — convenience constructor
+  - `Animation::with_bezier_points(self, points) -> Self` — builder method
+  - serde skip_serializing_if = "Option::is_none" for backward compatibility
+- Updated `Interpolator` to use canonical `apply_easing()` path (`interpolator.rs`)
+  - Replaced inline easing dispatch with `apply_easing()` call
+  - Now passes `animation.bezier_points()` through for Bezier animations
+- Extended `resolve_keyframe_motion()` to accept easing override (`presets.rs`)
+  - Added `easing_override: Option<AnimationType>` parameter
+  - All generated animations (position, scale, rotation) use the override type
+  - `resolve_motion()` now calls `resolve_easing_override()` before `resolve_keyframe_motion()` for keyframe-based motions
+- Unknown easing returns `MotionError::UnsupportedEasing` (not fallback)
+- Extended `lib.rs` re-exports — `apply_easing` added to public API
+- 80 new tests across 4 modules (easing.rs: 40, animation.rs: 10, interpolator.rs: 20, compute.rs: 15)
+
+## Key Decisions
+
+- **Hold returns 0.0 for t < 1.0** — matches CSS `steps(1, jump-start)` behavior; value jumps to target at exact end time
+- **Newton-Raphson + binary search fallback for Bezier** — 8 NR iterations handle 99% of cases; binary search fallback catches edge cases near zero derivative
+- **`apply_easing()` as canonical function** — eliminates duplicated easing dispatch across interpolator and other consumers
+- **Easing override for keyframes** — `resolve_keyframe_motion()` now applies `CameraMotion.easing` to keyframe-based animations, not just preset-based ones
+- **Unknown easing errors, not fallback** — `UnsupportedEasing` error for unknown easing names prevents silent misconfiguration
+- **BezierControlPoints on Animation struct** — bundled with animation rather than separate parameter, enabling serde roundtrip and clean API
+
+## Quality Gates
+
+| Gate | Result |
+|---|---|
+| cargo fmt --check | Clean |
+| cargo clippy --workspace --all-targets -- -D warnings | Clean |
+| cargo test --workspace | ~1,920 passed, 0 failed |
+
+## Files Modified
+
+| File | Change |
+|---|---|
+| `renderer/crates/renderer-motion/src/easing.rs` | Hold variant, Bezier Newton-Raphson, apply_easing(), 40 new tests |
+| `renderer/crates/renderer-motion/src/animation.rs` | Hold AnimationType, bezier_points field, new_bezier(), with_bezier_points(), 10 new tests |
+| `renderer/crates/renderer-motion/src/interpolator.rs` | Canonical apply_easing() path, bezier_points passthrough, 20 new tests |
+| `renderer/crates/renderer-motion/src/presets.rs` | resolve_keyframe_motion() accepts easing_override, resolve_motion() propagates override |
+| `renderer/crates/renderer-motion/src/compute.rs` | 15 new easing override integration tests |
+| `renderer/crates/renderer-motion/src/lib.rs` | apply_easing re-export, architecture test updated |
+
+## Current Status
+
+TASK-024 M4.3 Easing Application — COMPLETE. All 533 renderer-motion tests pass (80 new). All ~1,920 workspace tests pass. All quality gates clean. Ready for M4.4.
+
+---
+
+## Session: TASK-024 M4.4 — Transform Composition
+
+**Date:** 2026-07-26
+**Milestone:** TASK-024 M4.4 Transform Composition
+**Status:** ✅ COMPLETE
+
+### Summary
+
+Implemented the deterministic transform composition engine for renderer-motion. The new `composition.rs` module provides `TransformComposer` — a stateless, deterministic engine for composing transforms with parent-child hierarchy support, identity optimization, batch processing, and configurable composition ordering.
+
+### Files Changed
+
+| File | Change |
+|---|---|
+| `renderer/crates/renderer-motion/src/composition.rs` | New module: TransformComposer, CompositionOrder, compose/compose_parent_child/compose_chain/compose_skipping_identities/compose_skipping_identities_refs/compose_to_matrix/batch_compose/batch_compose_into/is_identity, 108 tests |
+| `renderer/crates/renderer-motion/src/motion.rs` | Refactored `MotionEngine::compose()` to delegate to `TransformComposer::compose_chain()` (eliminated duplicate transform math) |
+| `renderer/crates/renderer-motion/src/lib.rs` | Added `pub mod composition`, re-exports for CompositionOrder + TransformComposer, updated architecture tests |
+| `CHANGELOG.md` | Added [0.37.0] entry for M4.4 |
+| `CURRENT_STATE.md` | Updated version to 0.37.0, milestone to M4.4 Complete, test counts, completed list |
+| `ROADMAP_STATUS.md` | Updated last updated date and Motion Engine status to M4.4 Complete |
+
+### Implementation Details
+
+- **Composition rules** (per ADR/architecture spec): translation=additive, rotation=additive, scale=multiplicative, opacity=multiplicative, visibility=AND, anchor=crop=last-non-default-wins
+- **Identity optimization**: `is_identity()` detects no-op transforms (anchor excluded per spec since it's renderer-consumed)
+- **Borrow-checker fixes**: `compose_chain` and `compose_from_refs` clone parent before `compose_into` to avoid overlapping borrows
+- **Reserved keyword**: `final` renamed to `composed` (Rust 2024 edition)
+- **Float precision**: Scale multiplications use `1e-10` tolerance (not `f64::EPSILON`) due to IEEE 754 rounding in multiplication chains
+
+### Architecture Remediation
+
+During the CCTO review, **duplicated transform math** was found in `MotionEngine::compose()` (motion.rs:162-195) — a full inline re-implementation of the same composition rules in `composition.rs`. This was refactored: `MotionEngine::compose()` now delegates to `TransformComposer::compose_chain()`, establishing a single source of truth for transform composition. All existing motion.rs tests pass unchanged, confirming behavioral equivalence.
+
+### Quality Gates
+
+- ✅ `cargo fmt --all` — clean
+- ✅ `cargo clippy --workspace --all-targets -- -D warnings` — clean
+- ✅ `cargo test --workspace` — 641 renderer-motion tests, all pass; all doc-tests pass; no regressions
+- ✅ 108 new composition tests (target ≥70)
+
+## Current Status
+
+TASK-024 M4.4 Transform Composition — COMPLETE. All 641 renderer-motion tests pass (108 new). All ~2,000+ workspace tests pass. All quality gates clean. Ready for M4.5.

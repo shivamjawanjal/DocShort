@@ -33,7 +33,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::easing::EasingFunction;
+use crate::easing::{BezierControlPoints, EasingFunction};
 use crate::keyframe::{Keyframe, PropertyType};
 
 /// The type of interpolation used between keyframes.
@@ -55,8 +55,11 @@ pub enum AnimationType {
     /// Ease-in-out (slow start and end).
     EaseInOut,
 
-    /// Bezier curve interpolation (control points handled externally).
+    /// Bezier curve interpolation (control points in `Animation::bezier_points`).
     Bezier,
+
+    /// Hold — value stays constant until the next keyframe, then snaps.
+    Hold,
 }
 
 impl AnimationType {
@@ -69,6 +72,7 @@ impl AnimationType {
             Self::EaseOut => "ease_out",
             Self::EaseInOut => "ease_in_out",
             Self::Bezier => "bezier",
+            Self::Hold => "hold",
         }
     }
 
@@ -81,6 +85,7 @@ impl AnimationType {
             "ease_out" | "easeout" => Some(Self::EaseOut),
             "ease_in_out" | "easeinout" => Some(Self::EaseInOut),
             "bezier" => Some(Self::Bezier),
+            "hold" => Some(Self::Hold),
             _ => None,
         }
     }
@@ -93,6 +98,7 @@ impl AnimationType {
             Self::EaseOut => EasingFunction::EaseOut,
             Self::EaseInOut => EasingFunction::EaseInOut,
             Self::Bezier => EasingFunction::Bezier,
+            Self::Hold => EasingFunction::Hold,
         }
     }
 }
@@ -115,6 +121,11 @@ pub struct Animation {
 
     /// Ordered keyframes (must be sorted by time).
     keyframes: Vec<Keyframe>,
+
+    /// Optional Bezier control points for `AnimationType::Bezier`.
+    /// Ignored for other animation types.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bezier_points: Option<BezierControlPoints>,
 }
 
 impl Animation {
@@ -126,7 +137,26 @@ impl Animation {
         Self {
             animation_type,
             keyframes,
+            bezier_points: None,
         }
+    }
+
+    /// Creates a new Bezier animation with control points.
+    ///
+    /// This is a convenience constructor for Bezier animations that
+    /// bundles the control points with the animation.
+    pub fn new_bezier(keyframes: Vec<Keyframe>, p1: (f64, f64), p2: (f64, f64)) -> Self {
+        Self {
+            animation_type: AnimationType::Bezier,
+            keyframes,
+            bezier_points: Some(BezierControlPoints::new(p1.0, p1.1, p2.0, p2.1)),
+        }
+    }
+
+    /// Sets the Bezier control points for this animation.
+    pub fn with_bezier_points(mut self, points: BezierControlPoints) -> Self {
+        self.bezier_points = Some(points);
+        self
     }
 
     /// Returns the animation type.
@@ -137,6 +167,11 @@ impl Animation {
     /// Returns a reference to the keyframes.
     pub fn keyframes(&self) -> &[Keyframe] {
         &self.keyframes
+    }
+
+    /// Returns the Bezier control points, if set.
+    pub fn bezier_points(&self) -> Option<&BezierControlPoints> {
+        self.bezier_points.as_ref()
     }
 
     /// Returns the number of keyframes.
@@ -544,5 +579,121 @@ mod tests {
             !prod.contains("println!"),
             "animation.rs must not contain println! in production code"
         );
+    }
+
+    // ==================================================================
+    // Hold AnimationType tests
+    // ==================================================================
+
+    #[test]
+    fn animation_type_as_str_hold() {
+        assert_eq!(AnimationType::Hold.as_str(), "hold");
+    }
+
+    #[test]
+    fn animation_type_from_name_hold() {
+        assert_eq!(AnimationType::from_name("hold"), Some(AnimationType::Hold));
+    }
+
+    #[test]
+    fn animation_type_from_name_hold_hyphenated() {
+        assert_eq!(AnimationType::from_name("hold"), Some(AnimationType::Hold));
+    }
+
+    #[test]
+    fn animation_type_to_easing_function_hold() {
+        assert_eq!(
+            AnimationType::Hold.to_easing_function(),
+            EasingFunction::Hold
+        );
+    }
+
+    #[test]
+    fn animation_type_serde_roundtrip_hold() {
+        let json = serde_json::to_string(&AnimationType::Hold).unwrap();
+        let parsed: AnimationType = serde_json::from_str(&json).unwrap();
+        assert_eq!(AnimationType::Hold, parsed);
+    }
+
+    // ==================================================================
+    // Bezier points on Animation tests
+    // ==================================================================
+
+    #[test]
+    fn animation_new_no_bezier_points() {
+        let anim = Animation::new(
+            AnimationType::Linear,
+            vec![Keyframe::new(0.0, KeyframeProperty::Opacity(0.0))],
+        );
+        assert!(anim.bezier_points().is_none());
+    }
+
+    #[test]
+    fn animation_new_bezier() {
+        let anim = Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+            (0.42, 0.0),
+            (0.58, 1.0),
+        );
+        assert_eq!(anim.animation_type(), AnimationType::Bezier);
+        let cp = anim.bezier_points().unwrap();
+        assert_eq!(cp.p1, (0.42, 0.0));
+        assert_eq!(cp.p2, (0.58, 1.0));
+    }
+
+    #[test]
+    fn animation_with_bezier_points_builder() {
+        let anim = Animation::new(
+            AnimationType::Bezier,
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+        )
+        .with_bezier_points(BezierControlPoints::ease_in_out());
+        let cp = anim.bezier_points().unwrap();
+        assert_eq!(cp.p1, (0.42, 0.0));
+        assert_eq!(cp.p2, (0.58, 1.0));
+    }
+
+    #[test]
+    fn animation_bezier_points_ignored_for_non_bezier() {
+        let anim = Animation::new(
+            AnimationType::Linear,
+            vec![Keyframe::new(0.0, KeyframeProperty::Opacity(0.0))],
+        );
+        // bezier_points is None for non-bezier animations by default
+        assert!(anim.bezier_points().is_none());
+    }
+
+    #[test]
+    fn animation_serde_roundtrip_with_bezier_points() {
+        let anim = Animation::new_bezier(
+            vec![
+                Keyframe::new(0.0, KeyframeProperty::Opacity(0.0)),
+                Keyframe::new(1.0, KeyframeProperty::Opacity(1.0)),
+            ],
+            (0.25, 0.1),
+            (0.25, 1.0),
+        );
+        let json = serde_json::to_string(&anim).unwrap();
+        let parsed: Animation = serde_json::from_str(&json).unwrap();
+        assert_eq!(anim, parsed);
+        let cp = parsed.bezier_points().unwrap();
+        assert_eq!(cp.p1, (0.25, 0.1));
+        assert_eq!(cp.p2, (0.25, 1.0));
+    }
+
+    #[test]
+    fn animation_serde_omits_none_bezier_points() {
+        let anim = Animation::new(
+            AnimationType::Linear,
+            vec![Keyframe::new(0.0, KeyframeProperty::Opacity(0.0))],
+        );
+        let json = serde_json::to_string(&anim).unwrap();
+        assert!(!json.contains("bezier_points"));
     }
 }

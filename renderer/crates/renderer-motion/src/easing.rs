@@ -48,8 +48,12 @@ pub enum EasingFunction {
     /// Ease-in-out (slow start and end).
     EaseInOut,
 
-    /// Bezier curve (control points stored separately).
+    /// Bezier curve (control points stored in `Animation::bezier_points`).
     Bezier,
+
+    /// Hold — value stays constant until the next keyframe boundary,
+    /// then snaps to the next keyframe value.
+    Hold,
 }
 
 impl EasingFunction {
@@ -61,6 +65,7 @@ impl EasingFunction {
             Self::EaseOut => "ease-out",
             Self::EaseInOut => "ease-in-out",
             Self::Bezier => "bezier",
+            Self::Hold => "hold",
         }
     }
 
@@ -73,6 +78,7 @@ impl EasingFunction {
             "easeout" => Some(Self::EaseOut),
             "easeinout" => Some(Self::EaseInOut),
             "bezier" => Some(Self::Bezier),
+            "hold" => Some(Self::Hold),
             _ => None,
         }
     }
@@ -90,6 +96,10 @@ impl std::fmt::Display for EasingFunction {
 /// but Bezier may produce values outside that range (which is valid
 /// for overshoot effects).
 ///
+/// For `Bezier` without control points, defaults to linear.
+/// Use [`apply_easing`] for the canonical evaluation path that
+/// supports Bezier control points.
+///
 /// # Examples
 ///
 /// ```
@@ -105,8 +115,62 @@ pub fn evaluate_easing(function: EasingFunction, t: f64) -> f64 {
         EasingFunction::EaseIn => ease_in(clamped),
         EasingFunction::EaseOut => ease_out(clamped),
         EasingFunction::EaseInOut => ease_in_out(clamped),
-        // Bezier evaluation without control points defaults to linear
         EasingFunction::Bezier => linear(clamped),
+        EasingFunction::Hold => hold(clamped),
+    }
+}
+
+/// Canonical easing evaluation with full Bezier support.
+///
+/// This is the single entry point for easing evaluation throughout the
+/// motion pipeline. It handles all easing types including Bezier curves
+/// with control points.
+///
+/// # Arguments
+///
+/// * `t` — Interpolation parameter, typically in `[0.0, 1.0]`.
+/// * `function` — The easing function to apply.
+/// * `bezier_points` — Optional Bezier control points. Required when
+///   `function` is `EasingFunction::Bezier`. Ignored for other types.
+///
+/// # Returns
+///
+/// The eased value. For most functions this is in `[0.0, 1.0]`,
+/// but Bezier may overshoot.
+///
+/// # Examples
+///
+/// ```
+/// use renderer_motion::easing::{apply_easing, EasingFunction, BezierControlPoints};
+///
+/// // Linear
+/// let v = apply_easing(0.5, EasingFunction::Linear, None);
+/// assert!((v - 0.5).abs() < f64::EPSILON);
+///
+/// // Bezier with control points
+/// let cp = BezierControlPoints::new(0.42, 0.0, 0.58, 1.0);
+/// let v = apply_easing(0.5, EasingFunction::Bezier, Some(&cp));
+/// assert!(v > 0.0 && v < 1.0);
+/// ```
+pub fn apply_easing(
+    t: f64,
+    function: EasingFunction,
+    bezier_points: Option<&BezierControlPoints>,
+) -> f64 {
+    let clamped = t.clamp(0.0, 1.0);
+    match function {
+        EasingFunction::Bezier => {
+            if let Some(points) = bezier_points {
+                points.evaluate(clamped)
+            } else {
+                linear(clamped)
+            }
+        }
+        EasingFunction::Linear => linear(clamped),
+        EasingFunction::EaseIn => ease_in(clamped),
+        EasingFunction::EaseOut => ease_out(clamped),
+        EasingFunction::EaseInOut => ease_in_out(clamped),
+        EasingFunction::Hold => hold(clamped),
     }
 }
 
@@ -136,6 +200,16 @@ fn ease_in_out(t: f64) -> f64 {
     }
 }
 
+/// Hold: value stays constant (0.0) until the segment ends (t == 1.0),
+/// then snaps to 1.0.
+fn hold(t: f64) -> f64 {
+    if t >= 1.0 {
+        1.0
+    } else {
+        0.0
+    }
+}
+
 /// Cubic Bezier curve control points.
 ///
 /// A cubic Bezier is defined by four control points:
@@ -143,7 +217,7 @@ fn ease_in_out(t: f64) -> f64 {
 ///
 /// The `x` values must be in `[0.0, 1.0]` for a valid animation curve.
 /// The `y` values can exceed `[0.0, 1.0]` for overshoot effects.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct BezierControlPoints {
     /// First control point (x1, y1).
     pub p1: (f64, f64),
@@ -190,6 +264,104 @@ impl BezierControlPoints {
     /// Linear Bezier (identity): cubic-bezier(0.0, 0.0, 1.0, 1.0).
     pub fn linear() -> Self {
         Self::new(0.0, 0.0, 1.0, 1.0)
+    }
+
+    /// Evaluates the cubic Bezier curve at parameter `t`.
+    ///
+    /// Uses Newton-Raphson iteration to solve for the Bezier parameter
+    /// `u` where `bezier_x(u) = t`, then evaluates `bezier_y(u)`.
+    /// Falls back to binary search if Newton-Raphson doesn't converge.
+    ///
+    /// The cubic Bezier is defined by:
+    /// - P0 = (0, 0), P1 = (x1, y1), P2 = (x2, y2), P3 = (1, 1)
+    ///
+    /// # Arguments
+    ///
+    /// * `t` — Input time, typically in `[0.0, 1.0]`.
+    ///
+    /// # Returns
+    ///
+    /// The eased value. May exceed `[0.0, 1.0]` for overshoot curves.
+    pub fn evaluate(&self, t: f64) -> f64 {
+        let t = t.clamp(0.0, 1.0);
+
+        // Fast path: exact endpoints
+        if t <= 0.0 {
+            return 0.0;
+        }
+        if t >= 1.0 {
+            return 1.0;
+        }
+
+        // Newton-Raphson to find u such that bezier_x(u) = t
+        let mut u = t; // initial guess
+        for _ in 0..8 {
+            let x = self.bezier_x(u);
+            let dx = self.bezier_dx(u);
+            if dx.abs() < f64::EPSILON {
+                break;
+            }
+            let delta = (x - t) / dx;
+            u -= delta;
+            u = u.clamp(0.0, 1.0);
+            if delta.abs() < 1e-7 {
+                return self.bezier_y(u);
+            }
+        }
+
+        // Fallback: binary search
+        let mut lo = 0.0_f64;
+        let mut hi = 1.0_f64;
+        for _ in 0..32 {
+            let mid = (lo + hi) / 2.0;
+            let x = self.bezier_x(mid);
+            if (x - t).abs() < 1e-7 {
+                return self.bezier_y(mid);
+            }
+            if x < t {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+
+        self.bezier_y((lo + hi) / 2.0)
+    }
+
+    /// Evaluates the X component of the cubic Bezier at parameter `u`.
+    ///
+    /// `X(u) = 3(1-u)^2·u·x1 + 3(1-u)·u^2·x2 + u^3`
+    fn bezier_x(&self, u: f64) -> f64 {
+        let (x1, _) = self.p1;
+        let (x2, _) = self.p2;
+        let u2 = u * u;
+        let u3 = u2 * u;
+        let inv = 1.0 - u;
+        let inv2 = inv * inv;
+        3.0 * inv2 * u * x1 + 3.0 * inv * u2 * x2 + u3
+    }
+
+    /// Evaluates the Y component of the cubic Bezier at parameter `u`.
+    ///
+    /// `Y(u) = 3(1-u)^2·u·y1 + 3(1-u)·u^2·y2 + u^3`
+    fn bezier_y(&self, u: f64) -> f64 {
+        let (_, y1) = self.p1;
+        let (_, y2) = self.p2;
+        let u2 = u * u;
+        let u3 = u2 * u;
+        let inv = 1.0 - u;
+        let inv2 = inv * inv;
+        3.0 * inv2 * u * y1 + 3.0 * inv * u2 * y2 + u3
+    }
+
+    /// Evaluates the derivative of the X component at parameter `u`.
+    ///
+    /// `X'(u) = 3(1-u)^2·x1 + 6(1-u)·u·(x2-x1) + 3u^2·(1-x2)`
+    fn bezier_dx(&self, u: f64) -> f64 {
+        let (x1, _) = self.p1;
+        let (x2, _) = self.p2;
+        let inv = 1.0 - u;
+        3.0 * inv * inv * x1 + 6.0 * inv * u * (x2 - x1) + 3.0 * u * u * (1.0 - x2)
     }
 }
 
@@ -636,5 +808,317 @@ mod tests {
             !prod.contains("println!"),
             "easing.rs must not contain println! in production code"
         );
+    }
+
+    // ==================================================================
+    // Hold easing tests
+    // ==================================================================
+
+    #[test]
+    fn hold_at_zero() {
+        assert!((evaluate_easing(EasingFunction::Hold, 0.0)).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hold_at_half() {
+        assert!((evaluate_easing(EasingFunction::Hold, 0.5)).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hold_at_almost_one() {
+        assert!((evaluate_easing(EasingFunction::Hold, 0.99)).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hold_at_one() {
+        assert!((evaluate_easing(EasingFunction::Hold, 1.0) - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hold_clamp_below() {
+        assert!((evaluate_easing(EasingFunction::Hold, -0.5)).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hold_clamp_above() {
+        assert!((evaluate_easing(EasingFunction::Hold, 1.5) - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hold_as_str() {
+        assert_eq!(EasingFunction::Hold.as_str(), "hold");
+    }
+
+    #[test]
+    fn hold_from_name() {
+        assert_eq!(
+            EasingFunction::from_name("hold"),
+            Some(EasingFunction::Hold)
+        );
+    }
+
+    #[test]
+    fn hold_from_name_case_insensitive() {
+        assert_eq!(
+            EasingFunction::from_name("HOLD"),
+            Some(EasingFunction::Hold)
+        );
+    }
+
+    #[test]
+    fn hold_serde_roundtrip() {
+        let json = serde_json::to_string(&EasingFunction::Hold).unwrap();
+        let parsed: EasingFunction = serde_json::from_str(&json).unwrap();
+        assert_eq!(EasingFunction::Hold, parsed);
+    }
+
+    // ==================================================================
+    // Cubic Bezier evaluation tests
+    // ==================================================================
+
+    #[test]
+    fn bezier_linear_at_zero() {
+        let cp = BezierControlPoints::linear();
+        assert!((cp.evaluate(0.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bezier_linear_at_one() {
+        let cp = BezierControlPoints::linear();
+        assert!((cp.evaluate(1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bezier_linear_at_half() {
+        let cp = BezierControlPoints::linear();
+        assert!((cp.evaluate(0.5) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bezier_css_ease_at_zero() {
+        let cp = BezierControlPoints::ease();
+        assert!((cp.evaluate(0.0)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bezier_css_ease_at_one() {
+        let cp = BezierControlPoints::ease();
+        assert!((cp.evaluate(1.0) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bezier_css_ease_at_half() {
+        let cp = BezierControlPoints::ease();
+        let v = cp.evaluate(0.5);
+        // CSS ease is not linear, value should differ from 0.5
+        assert!(v > 0.0 && v < 1.0);
+        assert!(
+            (v - 0.5).abs() > 0.01,
+            "CSS ease should differ from linear at t=0.5"
+        );
+    }
+
+    #[test]
+    fn bezier_css_ease_in_at_half() {
+        let cp = BezierControlPoints::ease_in();
+        let v = cp.evaluate(0.5);
+        // ease-in starts slow, so at t=0.5 the value should be < 0.5
+        assert!(v < 0.5, "ease-in should be below linear at t=0.5, got {v}");
+    }
+
+    #[test]
+    fn bezier_css_ease_out_at_half() {
+        let cp = BezierControlPoints::ease_out();
+        let v = cp.evaluate(0.5);
+        // ease-out starts fast, so at t=0.5 the value should be > 0.5
+        assert!(v > 0.5, "ease-out should be above linear at t=0.5, got {v}");
+    }
+
+    #[test]
+    fn bezier_css_ease_in_out_at_half() {
+        let cp = BezierControlPoints::ease_in_out();
+        let v = cp.evaluate(0.5);
+        // ease-in-out is approximately 0.5 at the midpoint
+        assert!(
+            (v - 0.5).abs() < 0.05,
+            "ease-in-out should be near 0.5 at t=0.5, got {v}"
+        );
+    }
+
+    #[test]
+    fn bezier_monotonic_linear() {
+        let cp = BezierControlPoints::linear();
+        let mut prev = cp.evaluate(0.0);
+        for i in 1..=100 {
+            let t = i as f64 / 100.0;
+            let v = cp.evaluate(t);
+            assert!(v >= prev, "linear Bezier not monotonic at t={t}");
+            prev = v;
+        }
+    }
+
+    #[test]
+    fn bezier_monotonic_css_ease() {
+        let cp = BezierControlPoints::ease();
+        let mut prev = cp.evaluate(0.0);
+        for i in 1..=100 {
+            let t = i as f64 / 100.0;
+            let v = cp.evaluate(t);
+            assert!(v >= prev, "CSS ease Bezier not monotonic at t={t}");
+            prev = v;
+        }
+    }
+
+    #[test]
+    fn bezier_monotonic_css_ease_in_out() {
+        let cp = BezierControlPoints::ease_in_out();
+        let mut prev = cp.evaluate(0.0);
+        for i in 1..=100 {
+            let t = i as f64 / 100.0;
+            let v = cp.evaluate(t);
+            assert!(v >= prev, "CSS ease-in-out Bezier not monotonic at t={t}");
+            prev = v;
+        }
+    }
+
+    #[test]
+    fn bezier_overshoot_y_values() {
+        // A Bezier with y1 > 1.0 or y2 > 1.0 can overshoot
+        let cp = BezierControlPoints::new(0.25, 0.46, 0.45, 1.4);
+        let v = cp.evaluate(0.5);
+        // Overshoot curves can exceed 1.0 at some points
+        assert!(
+            v >= 0.0,
+            "Bezier overshoot should still be >= 0 near midpoint"
+        );
+    }
+
+    #[test]
+    fn bezier_clamp_below() {
+        let cp = BezierControlPoints::ease();
+        assert!((cp.evaluate(-0.5)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bezier_clamp_above() {
+        let cp = BezierControlPoints::ease();
+        assert!((cp.evaluate(1.5) - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn bezier_deterministic() {
+        let cp = BezierControlPoints::ease();
+        for t in [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0] {
+            let r1 = cp.evaluate(t);
+            let r2 = cp.evaluate(t);
+            assert_eq!(r1, r2, "Bezier not deterministic at t={t}");
+        }
+    }
+
+    #[test]
+    fn bezier_new_custom_points() {
+        let cp = BezierControlPoints::new(0.1, 0.2, 0.3, 0.4);
+        assert_eq!(cp.p1, (0.1, 0.2));
+        assert_eq!(cp.p2, (0.3, 0.4));
+        // Evaluate at endpoint
+        assert!((cp.evaluate(0.0)).abs() < 1e-6);
+        assert!((cp.evaluate(1.0) - 1.0).abs() < 1e-6);
+    }
+
+    // ==================================================================
+    // apply_easing canonical function tests
+    // ==================================================================
+
+    #[test]
+    fn apply_easing_linear() {
+        let v = apply_easing(0.5, EasingFunction::Linear, None);
+        assert!((v - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn apply_easing_ease_in() {
+        let v = apply_easing(0.5, EasingFunction::EaseIn, None);
+        assert!((v - 0.125).abs() < 1e-10);
+    }
+
+    #[test]
+    fn apply_easing_ease_out() {
+        let v = apply_easing(0.5, EasingFunction::EaseOut, None);
+        assert!((v - 0.875).abs() < 1e-10);
+    }
+
+    #[test]
+    fn apply_easing_ease_in_out() {
+        let v = apply_easing(0.5, EasingFunction::EaseInOut, None);
+        assert!((v - 0.5).abs() < 1e-10);
+    }
+
+    #[test]
+    fn apply_easing_hold() {
+        let v = apply_easing(0.5, EasingFunction::Hold, None);
+        assert!(v.abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn apply_easing_hold_at_one() {
+        let v = apply_easing(1.0, EasingFunction::Hold, None);
+        assert!((v - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn apply_easing_bezier_with_points() {
+        let cp = BezierControlPoints::ease();
+        let v = apply_easing(0.5, EasingFunction::Bezier, Some(&cp));
+        assert!(v > 0.0 && v < 1.0);
+    }
+
+    #[test]
+    fn apply_easing_bezier_without_points_defaults_to_linear() {
+        let v = apply_easing(0.5, EasingFunction::Bezier, None);
+        assert!((v - 0.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn apply_easing_endpoints_all_types() {
+        let types = [
+            EasingFunction::Linear,
+            EasingFunction::EaseIn,
+            EasingFunction::EaseOut,
+            EasingFunction::EaseInOut,
+            EasingFunction::Hold,
+        ];
+        for func in &types {
+            let at_zero = apply_easing(0.0, *func, None);
+            let at_one = apply_easing(1.0, *func, None);
+            assert!(
+                at_zero.abs() < f64::EPSILON,
+                "type={func} at t=0: expected 0.0, got {at_zero}"
+            );
+            assert!(
+                (at_one - 1.0).abs() < f64::EPSILON,
+                "type={func} at t=1: expected 1.0, got {at_one}"
+            );
+        }
+    }
+
+    #[test]
+    fn apply_easing_bezier_endpoints() {
+        let cp = BezierControlPoints::ease();
+        let at_zero = apply_easing(0.0, EasingFunction::Bezier, Some(&cp));
+        let at_one = apply_easing(1.0, EasingFunction::Bezier, Some(&cp));
+        assert!(at_zero.abs() < 1e-6);
+        assert!((at_one - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn apply_easing_clamps_negative() {
+        let v = apply_easing(-1.0, EasingFunction::EaseIn, None);
+        assert!(v.abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn apply_easing_clamps_above_one() {
+        let v = apply_easing(2.0, EasingFunction::EaseIn, None);
+        assert!((v - 1.0).abs() < f64::EPSILON);
     }
 }

@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.35.0
-**Sprint:** 6
-**Milestone:** TASK-023 Rust Renderer M3.5 Complete — Production Hardening
+**Version:** 0.37.0
+**Sprint:** 7
+**Milestone:** TASK-024 M4.4 Complete — Transform Composition
 
 ## Completed
 
@@ -77,13 +77,18 @@
   - Milestone 3.3: RendererManager Orchestration (RecoveryPolicy, RenderStatistics, ProviderEntry, thread-safe dispatch, health monitoring, recovery, cancellation, shutdown, 164 tests)
    - Milestone 3.4: End-to-End Integration Tests (102 tests: full pipeline, validate, inspect, progress, cancellation, timeout, recovery, cross-layer, architecture compliance)
    - Milestone 3.5: Production Hardening (315 tests: stress, stability, determinism, recovery, performance, logging, architecture audit, API stability, IPC deep-dive, parser edge cases, manager lifecycle, recovery policy, cancellation token, validator, process state machine, timeout config, IPC messages, exception hierarchy, concurrent manager operations, model defaults)
+- TASK-024: Motion Engine — Milestones 4.1, 4.2, 4.3 & 4.4 Complete (renderer-motion: presets.rs, compute.rs, easing.rs, animation.rs, interpolator.rs, composition.rs extensions, 641 tests total in crate — 108 new composition tests from M4.4)
+  - Milestone 4.1: Preset Registry and Resolve (8 named presets, resolve_motion(), CameraMotion.1 keyframe support, validate_camera_motion(), validate_preset(), UnknownPreset/InvalidDimensions/DegenerateTransform error variants)
+  - Milestone 4.2: Compute Transform (compute_frame_transform(), frame_to_normalized_time(), MotionEngine::evaluate_many(), keyframe time domain bug fix, 64 new tests)
+  - Milestone 4.3: Easing Application (Hold animation type, Cubic Bezier Newton-Raphson solver, apply_easing() canonical function, easing override for keyframe motions, bezier_points on Animation, 80 new tests)
+  - Milestone 4.4: Transform Composition (TransformComposer, CompositionOrder, compose/compose_parent_child/compose_chain/compose_skipping_identities/compose_to_matrix/batch_compose, is_identity(), 108 new tests)
 
 ## Current Task
 
-TASK-023 M3.5 Production Hardening — COMPLETE. 315 production hardening tests covering stress, stability, determinism, recovery, performance, logging, architecture audit, and API stability. All quality gates clean (ruff check, ruff format, pytest). Ready for next task.
+TASK-024 M4.4 Transform Composition — COMPLETE. 641 tests in renderer-motion crate (108 new from M4.4). All quality gates clean (rustfmt, clippy, cargo test — ~2,000+ tests pass). Ready for M4.5.
 
 ## Current Sprint
-Sprint 5
+Sprint 7
 
 Completed:
 ✅ TASK-020 Scene Planner (Milestones 3A, 3B, 4)
@@ -104,17 +109,22 @@ Completed:
 ✅ TASK-023 Renderer (Rust) — Milestone 3.3: RendererManager Orchestration
 ✅ TASK-023 Renderer (Rust) — Milestone 3.4: End-to-End Integration Tests
 ✅ TASK-023 Renderer (Rust) — Milestone 3.5: Production Hardening
+✅ TASK-024 Motion Engine — Milestone 4.1: Preset Registry and Resolve
+✅ TASK-024 Motion Engine — Milestone 4.2: Compute Transform
+✅ TASK-024 Motion Engine — Milestone 4.3: Easing Application
+✅ TASK-024 Motion Engine — Milestone 4.4: Transform Composition
 
 ## Next Tasks
 
 | Task | Module | Sprint | Priority | Dependencies |
 |---|---|---|---|---|
 | TASK-019 | Script Generator | Sprint 4 | High | TASK-018, TASK-013B |
-| TASK-023 | Renderer (Rust) M3 | Sprint 6+ | High | TASK-023 M2 complete |
-| TASK-024 | Motion Engine | Sprint 6+ | High | None |
-| TASK-025 | Camera Engine | Sprint 6+ | High | TASK-026 |
-| TASK-026 | Effects Engine | Sprint 6+ | Medium | None |
-| TASK-027 | Subtitle Engine | Sprint 6+ | Medium | None |
+| TASK-024 | Motion Engine M4.3 | Sprint 7 | High | TASK-024 M4.2 | ✅ |
+| TASK-024 | Motion Engine M4.4 | Sprint 7 | Medium | TASK-024 M4.3 ✅ | ✅ |
+| TASK-024 | Motion Engine M4.5 | Sprint 7 | Medium | TASK-024 M4.4 ✅ |
+| TASK-025 | Camera Engine | Sprint 7+ | High | TASK-024 |
+| TASK-026 | Effects Engine | Sprint 7+ | Medium | None |
+| TASK-027 | Subtitle Engine | Sprint 7+ | Medium | None |
 | TASK-028 | Audio Engine (C++) | Sprint 7+ | High | FFmpeg libs |
 | TASK-029 | FFmpeg Engine (C++) | Sprint 7+ | High | FFmpeg libs |
 | TASK-030 | Exporter | Sprint 7+ | High | TASK-028, TASK-029 |
@@ -130,7 +140,7 @@ Completed:
 | Python tests | 9,131 |
 | Python test pass rate | 100% |
 | Rust source files | 75 (11 crates, 60+ source modules) |
-| Rust tests | 1,679 + 31 doc-tests |
+| Rust tests | 2,000+ + 27 doc-tests |
 | Rust test pass rate | 100% |
 | Lint (ruff) | All checks passed |
 | Lint (clippy) | All checks passed |

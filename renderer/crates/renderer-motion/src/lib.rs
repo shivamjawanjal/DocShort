@@ -46,23 +46,31 @@
 //! randomness or floating-point non-determinism.
 
 pub mod animation;
+pub mod composition;
+pub mod compute;
 pub mod easing;
 pub mod error;
 pub mod interpolator;
 pub mod keyframe;
 pub mod motion;
+pub mod presets;
 pub mod transform;
 pub mod validator;
 
 // Re-exports for convenience
 pub use animation::{Animation, AnimationType};
-pub use easing::{evaluate_easing, BezierControlPoints, EasingFunction};
+pub use composition::{CompositionOrder, TransformComposer};
+pub use compute::{compute_frame_transform, frame_to_normalized_time, resolve_camera_motion_1};
+pub use easing::{apply_easing, evaluate_easing, BezierControlPoints, EasingFunction};
 pub use error::MotionError;
 pub use interpolator::Interpolator;
 pub use keyframe::{Keyframe, KeyframeProperty, PropertyType};
 pub use motion::MotionEngine;
+pub use presets::resolve_motion;
 pub use transform::{CropRect, Transform, TransformMatrix};
-pub use validator::MotionValidator;
+pub use validator::{
+    MotionValidator, MAX_ANIMATIONS, MAX_KEYFRAMES, MAX_ROTATION_DEGREES, MAX_SCALE, MIN_SCALE,
+};
 
 #[cfg(test)]
 mod tests {
@@ -111,6 +119,9 @@ mod tests {
         check_no_forbidden(include_str!("interpolator.rs"), "interpolator.rs");
         check_no_forbidden(include_str!("validator.rs"), "validator.rs");
         check_no_forbidden(include_str!("motion.rs"), "motion.rs");
+        check_no_forbidden(include_str!("presets.rs"), "presets.rs");
+        check_no_forbidden(include_str!("compute.rs"), "compute.rs");
+        check_no_forbidden(include_str!("composition.rs"), "composition.rs");
     }
 
     /// Verifies all public types have required derives.
@@ -134,6 +145,8 @@ mod tests {
         assert_debug::<crate::interpolator::Interpolator>();
         assert_debug::<crate::validator::MotionValidator>();
         assert_debug::<crate::motion::MotionEngine>();
+        assert_debug::<crate::composition::TransformComposer>();
+        assert_debug::<crate::composition::CompositionOrder>();
     }
 
     /// Verifies all re-exports resolve correctly.
@@ -143,8 +156,15 @@ mod tests {
         let _ = crate::MotionError::Internal {
             message: "test".into(),
         };
+        let _ = crate::MotionError::UnknownPreset("test".into());
+        let _ = crate::MotionError::InvalidDimensions {
+            width: 0,
+            height: 0,
+        };
+        let _ = crate::MotionError::DegenerateTransform;
         let _ = crate::EasingFunction::Linear;
         let _ = crate::BezierControlPoints::linear();
+        let _ = crate::apply_easing(0.5, crate::EasingFunction::Linear, None);
         let _ = crate::Interpolator;
         let _ = crate::MotionValidator;
         let _ = crate::Transform::default();
@@ -152,5 +172,23 @@ mod tests {
         let _ = crate::TransformMatrix::identity();
         let _ = crate::Keyframe::new(0.0, crate::KeyframeProperty::Opacity(1.0));
         let _ = crate::Animation::new(crate::AnimationType::Linear, vec![]);
+        // Compute module re-exports
+        let _ = crate::compute_frame_transform;
+        let _ = crate::frame_to_normalized_time;
+        let _ = crate::resolve_camera_motion_1;
+        // Presets
+        let _ = crate::presets::is_known_preset("push-in");
+        let _ = crate::presets::known_preset_names();
+        let _ = crate::presets::MAX_PRESET_ZOOM;
+        let _ = crate::MAX_KEYFRAMES;
+        let _ = crate::MAX_ANIMATIONS;
+        let _ = crate::MAX_ROTATION_DEGREES;
+        let _ = crate::MAX_SCALE;
+        let _ = crate::MIN_SCALE;
+        // Composition module re-exports
+        let _ = crate::TransformComposer::identity();
+        let _ = crate::TransformComposer::is_identity(&crate::Transform::default());
+        let _ = crate::CompositionOrder::LeftToRight;
+        let _ = crate::CompositionOrder::RightToLeft;
     }
 }

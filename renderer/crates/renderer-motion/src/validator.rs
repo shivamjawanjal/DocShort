@@ -35,6 +35,22 @@
 use crate::animation::Animation;
 use crate::error::MotionError;
 use crate::keyframe::KeyframeProperty;
+use crate::presets::is_known_preset;
+
+/// Maximum keyframes per animation.
+pub const MAX_KEYFRAMES: usize = 100;
+
+/// Maximum animations per motion.
+pub const MAX_ANIMATIONS: usize = 10;
+
+/// Maximum rotation angle in degrees.
+pub const MAX_ROTATION_DEGREES: f64 = 360.0;
+
+/// Maximum scale factor.
+pub const MAX_SCALE: f64 = 10.0;
+
+/// Minimum scale factor.
+pub const MIN_SCALE: f64 = 0.1;
 
 /// Motion data validator.
 ///
@@ -197,6 +213,119 @@ impl MotionValidator {
             _ => {
                 // Position, AnchorPoint, Crop, Visible — no specific constraints
             }
+        }
+        Ok(())
+    }
+
+    /// Validates a CameraMotion definition from AITL.
+    ///
+    /// Checks:
+    /// - Motion type is non-empty (or static)
+    /// - Either a known preset or keyframes are provided
+    /// - Keyframe count within bounds
+    /// - Keyframes are ordered by time (ascending)
+    /// - No duplicate timestamps
+    /// - Scale and rotation values within bounds
+    pub fn validate_camera_motion(
+        motion: &renderer_core::project::CameraMotion,
+    ) -> Result<(), MotionError> {
+        let motion_type = motion.motion_type.trim();
+
+        // If keyframes are provided, validate them
+        if let Some(ref keyframes) = motion.keyframes {
+            if keyframes.is_empty() {
+                // Empty keyframes is OK — means static
+                return Ok(());
+            }
+
+            // Keyframe count bounds
+            if keyframes.len() < 2 {
+                return Err(MotionError::InvalidKeyframe {
+                    message: format!(
+                        "CameraMotion keyframes require at least 2 keyframes, got {}",
+                        keyframes.len()
+                    ),
+                });
+            }
+            if keyframes.len() > MAX_KEYFRAMES {
+                return Err(MotionError::OutOfRange {
+                    message: format!(
+                        "too many keyframes: {} exceeds maximum {}",
+                        keyframes.len(),
+                        MAX_KEYFRAMES
+                    ),
+                });
+            }
+
+            // Validate ordering and duplicates
+            for i in 1..keyframes.len() {
+                let prev_secs = keyframes[i - 1].time.value / keyframes[i - 1].time.rate;
+                let curr_secs = keyframes[i].time.value / keyframes[i].time.rate;
+                if curr_secs < prev_secs - f64::EPSILON {
+                    return Err(MotionError::BrokenAnimationRange {
+                        message: format!(
+                            "CameraKeyframe at index {} has time {} < previous time {}",
+                            i, curr_secs, prev_secs
+                        ),
+                    });
+                }
+                if (curr_secs - prev_secs).abs() < f64::EPSILON {
+                    return Err(MotionError::DuplicateTimestamp {
+                        message: format!(
+                            "CameraKeyframes at index {} and {} share time {}",
+                            i - 1,
+                            i,
+                            curr_secs
+                        ),
+                    });
+                }
+            }
+
+            // Validate scale bounds
+            for (i, kf) in keyframes.iter().enumerate() {
+                if kf.zoom < MIN_SCALE || kf.zoom > MAX_SCALE {
+                    return Err(MotionError::OutOfRange {
+                        message: format!(
+                            "keyframe index {i}: zoom {} out of bounds [{MIN_SCALE}, {MAX_SCALE}]",
+                            kf.zoom
+                        ),
+                    });
+                }
+
+                // Validate rotation bounds
+                if kf.rotation.abs() > MAX_ROTATION_DEGREES {
+                    return Err(MotionError::OutOfRange {
+                        message: format!(
+                            "keyframe index {i}: rotation {} degrees exceeds ±{MAX_ROTATION_DEGREES}",
+                            kf.rotation
+                        ),
+                    });
+                }
+            }
+
+            return Ok(());
+        }
+
+        // No keyframes — check if it's a known preset or static
+        if motion_type.is_empty() || motion_type == "static" {
+            return Ok(());
+        }
+
+        if !is_known_preset(motion_type) {
+            return Err(MotionError::UnknownPreset(motion_type.to_owned()));
+        }
+
+        Ok(())
+    }
+
+    /// Validates that a preset name is known in the registry.
+    pub fn validate_preset(name: &str) -> Result<(), MotionError> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() || trimmed == "static" {
+            return Ok(());
+        }
+        if !is_known_preset(trimmed) {
+            return Err(MotionError::UnknownPreset(trimmed.to_owned()));
         }
         Ok(())
     }
@@ -688,5 +817,328 @@ mod tests {
             ],
         );
         assert!(MotionValidator::validate_animation(&anim).is_ok());
+    }
+
+    // ==================================================================
+    // validate_preset tests
+    // ==================================================================
+
+    #[test]
+    fn validate_preset_known_returns_ok() {
+        assert!(MotionValidator::validate_preset("ken-burns-slow-in").is_ok());
+        assert!(MotionValidator::validate_preset("push-in").is_ok());
+        assert!(MotionValidator::validate_preset("drift").is_ok());
+    }
+
+    #[test]
+    fn validate_preset_static_returns_ok() {
+        assert!(MotionValidator::validate_preset("static").is_ok());
+    }
+
+    #[test]
+    fn validate_preset_empty_returns_ok() {
+        assert!(MotionValidator::validate_preset("").is_ok());
+    }
+
+    #[test]
+    fn validate_preset_unknown_returns_error() {
+        let result = MotionValidator::validate_preset("spring");
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::UnknownPreset(name) => assert_eq!(name, "spring"),
+            other => panic!("expected UnknownPreset, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_preset_whitespace_only_returns_ok() {
+        assert!(MotionValidator::validate_preset("   ").is_ok());
+    }
+
+    #[test]
+    fn validate_all_known_presets() {
+        let names = [
+            "ken-burns-slow-in",
+            "ken-burns-slow-out",
+            "ken-burns-pan-right",
+            "ken-burns-pan-left",
+            "push-in",
+            "push-out",
+            "drift",
+            "static",
+        ];
+        for name in &names {
+            assert!(
+                MotionValidator::validate_preset(name).is_ok(),
+                "preset '{name}' should be valid"
+            );
+        }
+    }
+
+    // ==================================================================
+    // validate_camera_motion tests
+    // ==================================================================
+
+    fn make_cam_motion(motion_type: &str) -> renderer_core::project::CameraMotion {
+        renderer_core::project::CameraMotion {
+            motion_type: motion_type.to_owned(),
+            easing: None,
+            keyframes: None,
+        }
+    }
+
+    fn make_cam_motion_with_keyframes(
+        keyframes: Vec<renderer_core::project::CameraKeyframe>,
+    ) -> renderer_core::project::CameraMotion {
+        renderer_core::project::CameraMotion {
+            motion_type: "custom".to_owned(),
+            easing: None,
+            keyframes: Some(keyframes),
+        }
+    }
+
+    fn make_cam_keyframe(
+        time_secs: f64,
+        zoom: f64,
+        rotation: f64,
+    ) -> renderer_core::project::CameraKeyframe {
+        renderer_core::project::CameraKeyframe {
+            time: renderer_core::project::RationalTime {
+                value: time_secs,
+                rate: 1.0,
+            },
+            position: [0.0, 0.0],
+            zoom,
+            rotation,
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_known_preset() {
+        let motion = make_cam_motion("ken-burns-slow-in");
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_static() {
+        let motion = make_cam_motion("static");
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_empty_type() {
+        let motion = make_cam_motion("");
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_unknown_preset() {
+        let motion = make_cam_motion("spring");
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::UnknownPreset(name) => assert_eq!(name, "spring"),
+            other => panic!("expected UnknownPreset, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_valid_keyframes() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 1.0, 0.0),
+            make_cam_keyframe(1.0, 1.2, 15.0),
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_single_keyframe_error() {
+        let keyframes = vec![make_cam_keyframe(0.0, 1.0, 0.0)];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::InvalidKeyframe { .. } => {}
+            other => panic!("expected InvalidKeyframe, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_empty_keyframes_ok() {
+        let motion = make_cam_motion_with_keyframes(vec![]);
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_out_of_order_keyframes() {
+        let keyframes = vec![
+            make_cam_keyframe(2.0, 1.0, 0.0),
+            make_cam_keyframe(1.0, 1.0, 0.0),
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::BrokenAnimationRange { .. } => {}
+            other => panic!("expected BrokenAnimationRange, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_duplicate_timestamps() {
+        let keyframes = vec![
+            make_cam_keyframe(1.0, 1.0, 0.0),
+            make_cam_keyframe(1.0, 1.2, 0.0),
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::DuplicateTimestamp { .. } => {}
+            other => panic!("expected DuplicateTimestamp, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_zoom_too_low() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 0.05, 0.0), // below MIN_SCALE (0.1)
+            make_cam_keyframe(1.0, 1.0, 0.0),
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::OutOfRange { message } => {
+                assert!(message.contains("zoom"));
+            }
+            other => panic!("expected OutOfRange, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_zoom_too_high() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 1.0, 0.0),
+            make_cam_keyframe(1.0, 15.0, 0.0), // above MAX_SCALE (10.0)
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::OutOfRange { message } => {
+                assert!(message.contains("zoom"));
+            }
+            other => panic!("expected OutOfRange, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_zoom_boundary_min() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 0.1, 0.0), // exactly MIN_SCALE
+            make_cam_keyframe(1.0, 1.0, 0.0),
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_zoom_boundary_max() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 1.0, 0.0),
+            make_cam_keyframe(1.0, 10.0, 0.0), // exactly MAX_SCALE
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_rotation_exceeds_max() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 1.0, 0.0),
+            make_cam_keyframe(1.0, 1.0, 400.0), // > 360
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::OutOfRange { message } => {
+                assert!(message.contains("rotation"));
+            }
+            other => panic!("expected OutOfRange, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_rotation_negative_exceeds_max() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 1.0, -400.0),
+            make_cam_keyframe(1.0, 1.0, 0.0),
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn validate_camera_motion_rotation_boundary() {
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 1.0, -360.0), // exactly -360
+            make_cam_keyframe(1.0, 1.0, 360.0),  // exactly +360
+        ];
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_many_keyframes() {
+        let keyframes: Vec<_> = (0..50)
+            .map(|i| make_cam_keyframe(i as f64, 1.0, 0.0))
+            .collect();
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    #[test]
+    fn validate_camera_motion_too_many_keyframes() {
+        let keyframes: Vec<_> = (0..101)
+            .map(|i| make_cam_keyframe(i as f64, 1.0, 0.0))
+            .collect();
+        let motion = make_cam_motion_with_keyframes(keyframes);
+        let result = MotionValidator::validate_camera_motion(&motion);
+        assert!(result.is_err());
+        match result.unwrap_err() {
+            MotionError::OutOfRange { message } => {
+                assert!(message.contains("too many keyframes"));
+            }
+            other => panic!("expected OutOfRange, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn validate_camera_motion_keyframes_with_unknown_preset_uses_keyframes() {
+        // When keyframes are provided, preset name doesn't matter
+        let keyframes = vec![
+            make_cam_keyframe(0.0, 1.0, 0.0),
+            make_cam_keyframe(1.0, 1.0, 0.0),
+        ];
+        let mut motion = make_cam_motion_with_keyframes(keyframes);
+        motion.motion_type = "unknown-preset".to_owned();
+        assert!(MotionValidator::validate_camera_motion(&motion).is_ok());
+    }
+
+    // ==================================================================
+    // Constants tests
+    // ==================================================================
+
+    #[test]
+    fn constants_have_expected_values() {
+        assert_eq!(MAX_KEYFRAMES, 100);
+        assert_eq!(MAX_ANIMATIONS, 10);
+        assert!((MAX_ROTATION_DEGREES - 360.0).abs() < f64::EPSILON);
+        assert!((MAX_SCALE - 10.0).abs() < f64::EPSILON);
+        assert!((MIN_SCALE - 0.1).abs() < f64::EPSILON);
     }
 }

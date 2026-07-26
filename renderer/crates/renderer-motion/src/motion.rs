@@ -47,6 +47,7 @@
 //! ```
 
 use crate::animation::Animation;
+use crate::composition::TransformComposer;
 use crate::error::MotionError;
 use crate::interpolator::Interpolator;
 use crate::transform::Transform;
@@ -113,49 +114,55 @@ impl MotionEngine {
         Self::evaluate(animations, time)
     }
 
+    /// Evaluates all animations for multiple time points in batch.
+    ///
+    /// This is more efficient than calling [`evaluate`](Self::evaluate)
+    /// individually for each time point because it validates the animation
+    /// set once for the entire batch.
+    ///
+    /// # Arguments
+    ///
+    /// * `animations` — Slice of animations for different properties.
+    /// * `times` — Slice of evaluation times in seconds.
+    ///
+    /// # Returns
+    ///
+    /// A vector of [`Transform`] values, one per time point.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MotionError`] if the animation set is invalid.
+    pub fn evaluate_many(
+        animations: &[Animation],
+        times: &[f64],
+    ) -> Result<Vec<Transform>, MotionError> {
+        if animations.is_empty() {
+            return Ok(times.iter().map(|_| Transform::default()).collect());
+        }
+
+        // Validate once for the entire batch
+        MotionValidator::validate_animation_set(animations)?;
+
+        // Evaluate each time point
+        times
+            .iter()
+            .map(|&time| Interpolator::interpolate_transform(animations, time))
+            .collect()
+    }
+
     /// Produces the identity transform (no motion).
     pub fn identity() -> Transform {
         Transform::default()
     }
 
-    /// Composes multiple transforms in the canonical order:
-    /// anchor → scale → rotate → translate.
+    /// Composes multiple transforms in root-to-leaf order.
     ///
-    /// This produces the same result as applying the transforms
-    /// sequentially in the documented order.
+    /// Delegates to [`TransformComposer::compose_chain`] for the
+    /// canonical composition rules (translation additive, scale
+    /// multiplicative, rotation additive, opacity multiplicative,
+    /// visibility AND, anchor/crop last-non-default-wins).
     pub fn compose(transforms: &[Transform]) -> Transform {
-        if transforms.is_empty() {
-            return Self::identity();
-        }
-
-        let mut result = Transform::default();
-
-        for t in transforms {
-            result.translate_x += t.translate_x;
-            result.translate_y += t.translate_y;
-            result.scale_x *= t.scale_x;
-            result.scale_y *= t.scale_y;
-            result.rotation += t.rotation;
-
-            // Opacity: multiply (compositing)
-            result.opacity *= t.opacity;
-
-            // Visibility: logical AND (any invisible = invisible)
-            result.visible = result.visible && t.visible;
-
-            // Anchor: use the last non-default anchor
-            if (t.anchor_x - 0.5).abs() > f64::EPSILON || (t.anchor_y - 0.5).abs() > f64::EPSILON {
-                result.anchor_x = t.anchor_x;
-                result.anchor_y = t.anchor_y;
-            }
-
-            // Crop: use the last non-identity crop
-            if !t.crop.is_identity() {
-                result.crop = t.crop.clone();
-            }
-        }
-
-        result
+        TransformComposer::compose_chain(transforms)
     }
 }
 
@@ -1003,5 +1010,72 @@ mod tests {
         let r2 = MotionEngine::compose(&[t2, t1]);
         assert!((r1.translate_x - 1.0).abs() < f64::EPSILON);
         assert!((r2.translate_x - 1.0).abs() < f64::EPSILON);
+    }
+
+    // ==================================================================
+    // evaluate_many tests
+    // ==================================================================
+
+    #[test]
+    fn evaluate_many_empty_animations_returns_all_identity() {
+        let times: Vec<f64> = (0..10).map(|i| i as f64 * 0.1).collect();
+        let results = MotionEngine::evaluate_many(&[], &times).unwrap();
+        assert_eq!(results.len(), 10);
+        for t in &results {
+            assert_eq!(*t, Transform::default());
+        }
+    }
+
+    #[test]
+    fn evaluate_many_matches_individual_evaluate() {
+        let animations = vec![opacity_anim(0.0, 0.0, 10.0, 1.0)];
+        let times: Vec<f64> = (0..=10).map(|i| i as f64).collect();
+        let batch = MotionEngine::evaluate_many(&animations, &times).unwrap();
+        assert_eq!(batch.len(), 11);
+
+        for (i, &time) in times.iter().enumerate() {
+            let individual = MotionEngine::evaluate(&animations, time).unwrap();
+            assert_eq!(batch[i], individual, "Mismatch at time {time}");
+        }
+    }
+
+    #[test]
+    fn evaluate_many_batch_of_720_frames() {
+        let animations = vec![opacity_anim(0.0, 0.0, 30.0, 1.0)];
+        let times: Vec<f64> = (0..720).map(|i| i as f64 / 24.0).collect();
+        let results = MotionEngine::evaluate_many(&animations, &times).unwrap();
+        assert_eq!(results.len(), 720);
+        assert!(results[0].opacity.abs() < 1e-10);
+        // Last frame (719): time = 719/24 ≈ 29.9583s, animation ends at 30.0s.
+        // Interpolation at 29.9583: opacity ≈ 29.9583/30.0 ≈ 0.9986
+        assert!((results[719].opacity - 29.958333333333335_f64 / 30.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn evaluate_many_deterministic() {
+        let animations = vec![
+            opacity_anim(0.0, 0.0, 10.0, 1.0),
+            rotation_anim(0.0, 0.0, 10.0, 360.0),
+        ];
+        let times = vec![0.0, 2.5, 5.0, 7.5, 10.0];
+        let r1 = MotionEngine::evaluate_many(&animations, &times).unwrap();
+        let r2 = MotionEngine::evaluate_many(&animations, &times).unwrap();
+        for (i, (a, b)) in r1.iter().zip(r2.iter()).enumerate() {
+            assert_eq!(a, b, "Non-deterministic at index {i}");
+        }
+    }
+
+    #[test]
+    fn evaluate_many_empty_times_returns_empty() {
+        let animations = vec![opacity_anim(0.0, 0.0, 10.0, 1.0)];
+        let results = MotionEngine::evaluate_many(&animations, &[]).unwrap();
+        assert!(results.is_empty());
+    }
+
+    #[test]
+    fn evaluate_many_invalid_animation_returns_error() {
+        let animations = vec![opacity_anim(1.0, 0.0, 0.5, 1.0)]; // start > end
+        let result = MotionEngine::evaluate_many(&animations, &[0.5]);
+        assert!(result.is_err());
     }
 }
