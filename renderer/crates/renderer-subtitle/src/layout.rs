@@ -191,7 +191,7 @@ pub fn layout_caption(
         word_spacing,
     )?;
 
-    let positioned_lines = position_lines(&lines, cached_font, style, frame_width, frame_height);
+    let positioned_lines = position_lines(&lines, cached_font, style, frame_width, frame_height)?;
 
     let pill = compute_pill(&positioned_lines, style, frame_width);
 
@@ -245,7 +245,7 @@ fn position_lines(
     style: &ResolvedStyle,
     _frame_width: u32,
     frame_height: u32,
-) -> Vec<LayoutLine> {
+) -> Result<Vec<LayoutLine>, crate::error::SubtitleError> {
     let font_data = cached_font.data();
     let font_size = cached_font.font_size_px();
     let lh = line_height(
@@ -272,7 +272,11 @@ fn position_lines(
         let mut x_cursor = margin_sides;
 
         for word in line_words {
-            let word_width = measure_text_width(font_data, word, font_size).unwrap_or(0.0);
+            let word_width = measure_text_width(font_data, word, font_size).map_err(|_| {
+                crate::error::SubtitleError::Layout {
+                    message: format!("failed to measure word '{word}'"),
+                }
+            })?;
 
             positioned_words.push(PositionedWord {
                 word: word.clone(),
@@ -295,7 +299,7 @@ fn position_lines(
         y_cursor += lh;
     }
 
-    result
+    Ok(result)
 }
 
 fn compute_pill(
@@ -499,5 +503,45 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!prod.contains("anyhow"), "layout.rs must not import anyhow");
+    }
+
+    #[test]
+    fn no_measurement_fallback_in_production_code() {
+        let source = include_str!("layout.rs");
+        for (i, line) in source.lines().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") {
+                break;
+            }
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") || trimmed.starts_with('#') {
+                continue;
+            }
+            assert!(
+                !trimmed.contains("unwrap_or(0.0)"),
+                "layout.rs line {}: measurement fallback unwrap_or(0.0) in production code: {}",
+                i + 1,
+                trimmed
+            );
+        }
+    }
+
+    #[test]
+    fn no_expect_in_production_code() {
+        let source = include_str!("layout.rs");
+        for (i, line) in source.lines().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") {
+                break;
+            }
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") || trimmed.starts_with('#') {
+                continue;
+            }
+            assert!(
+                !trimmed.contains(".expect("),
+                "layout.rs line {}: expect() in production code: {}",
+                i + 1,
+                trimmed
+            );
+        }
     }
 }
