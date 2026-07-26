@@ -1,6 +1,6 @@
 # DocShort AI — Task Queue
 
-**Last Updated:** 2026-07-14 (TASK-013 Approved)
+**Last Updated:** 2026-07-26 (TASK-027 ADR-012 Approved)
 
 ---
 
@@ -40,10 +40,81 @@
 | TASK-024 | Motion Engine | Motion | None | 2d |
 | TASK-025 | Camera Engine | Camera | TASK-026 | 2d |
 | TASK-026 | Effects Engine | Effects | None | 3d |
-| TASK-027 | Subtitle Engine | Subtitle | None | 2d |
+| TASK-027 | Subtitle Engine | Subtitle | None | 8d |
 | TASK-028 | Audio Engine (C++) | Audio | FFmpeg libs | 3d |
 | TASK-029 | FFmpeg Engine (C++) | FFmpeg | FFmpeg libs | 3d |
 | TASK-030 | Exporter | Exporter | TASK-028, TASK-029 | 2d |
+
+### TASK-027 — Subtitle Engine Implementation Plan
+
+**Architecture:** ADR-012 (accepted 2026-07-26)
+**Total Estimate:** 8 days across 3 milestones
+**Classification:** Production Hardening + Controlled Feature Expansion
+
+#### M1 — Bug Fixes & Production Infrastructure (3 Days)
+
+* Replace `expect()` with proper error propagation in font.rs
+* Remove silent `unwrap_or(0.0)` measurement failures in layout.rs
+* Fix word spacing mismatch between `break_into_lines` and `position_lines`
+* Introduce `SubtitleError` (4 variants: Font, Layout, Render, Validation)
+* Add `SubtitleValidator` (6 validation methods)
+* Add `no_expect` architecture compliance tests
+* Remove unused dependencies (`serde`, `tracing`)
+* Reduce `render_words` visibility from `pub` to `pub(crate)`
+* Reorganize tests to modern `tests/` subdirectory pattern (architecture, boundary, determinism, regression, stress)
+
+**Deliverable:** Production-hardened subtitle renderer with no functional changes to public API.
+
+#### M2 — Performance & Animation (3 Days)
+
+* Glyph cache (HashMap, manual clear)
+* Layout cache (HashMap, manual clear)
+* Eliminate repeated font parsing in `measure_text_width`
+* Fade animation (opacity interpolation)
+* Colour animation (per-channel lerp)
+* Configurable pill colour
+* Criterion benchmarks (render_caption, layout, glyph_rasterize, stroke_render)
+* Stress tests (100-word caption, 1000-frame sequence)
+
+**Deliverable:** Performance improvements and animation support without breaking API compatibility.
+
+#### M3 — Advanced Features (2 Days)
+
+* Karaoke rendering (sweep highlight across word width)
+* Typewriter mode (progressive word reveal)
+* Font fallback chain (primary → fallback on missing glyph)
+* Extended integration tests
+
+**Deliverable:** Advanced subtitle rendering capabilities.
+
+#### Quality Gates
+
+Each milestone must pass before merge:
+
+* `cargo fmt --all -- --check`
+* `cargo clippy --workspace --all-targets -- -D warnings`
+* All tests passing (`cargo test -p renderer-subtitle`)
+* No public API regressions (existing `render_caption` signature unchanged)
+
+#### Merge Strategy
+
+```
+M1 → main
+M2 → main
+M3 → main
+```
+
+Each milestone is independently releasable. M1 is purely bug fixes and infrastructure — zero regression risk. M2 adds features behind existing API. M3 adds features behind existing API.
+
+#### Deferred Work
+
+Subtitle format parsers are **not** part of TASK-027. They belong to TASK-027.1.
+
+| Feature | Task | Notes |
+|---|---|---|
+| SRT parser | TASK-027.1 | Parse SRT files → Vec of Caption |
+| WebVTT parser | TASK-027.1 | Parse WebVTT files → Vec of Caption |
+| SubtitleParser trait | TASK-027.1 | Common interface for all format parsers |
 
 ## Completed
 
