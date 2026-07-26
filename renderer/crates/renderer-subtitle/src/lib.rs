@@ -26,6 +26,7 @@ pub mod error;
 pub mod font;
 pub mod layout;
 pub mod render;
+pub mod validator;
 
 pub use renderer_core;
 
@@ -34,6 +35,7 @@ pub use error::SubtitleError;
 pub use font::{CachedFont, FontCache};
 pub use layout::{CaptionLayout, CaptionPosition, LayoutLine, PositionedWord, ResolvedStyle};
 pub use render::{render_caption, RenderParams};
+pub use validator::SubtitleValidator;
 
 #[cfg(test)]
 mod tests {
