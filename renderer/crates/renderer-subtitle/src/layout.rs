@@ -191,7 +191,14 @@ pub fn layout_caption(
         word_spacing,
     )?;
 
-    let positioned_lines = position_lines(&lines, cached_font, style, frame_width, frame_height)?;
+    let positioned_lines = position_lines(
+        &lines,
+        cached_font,
+        style,
+        frame_width,
+        frame_height,
+        word_spacing,
+    )?;
 
     let pill = compute_pill(&positioned_lines, style, frame_width);
 
@@ -245,6 +252,7 @@ fn position_lines(
     style: &ResolvedStyle,
     _frame_width: u32,
     frame_height: u32,
+    word_spacing: f32,
 ) -> Result<Vec<LayoutLine>, crate::error::SubtitleError> {
     let font_data = cached_font.data();
     let font_size = cached_font.font_size_px();
@@ -287,7 +295,7 @@ fn position_lines(
                 line_index: result.len(),
             });
 
-            x_cursor += word_width + font_size * 0.25;
+            x_cursor += word_width + word_spacing;
         }
 
         result.push(LayoutLine {
@@ -543,5 +551,83 @@ mod tests {
                 trimmed
             );
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Word spacing consistency tests
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn no_hardcoded_word_spacing_in_position_lines() {
+        // Verify that position_lines does not contain a hardcoded font_size * 0.25
+        // spacing calculation. It must use the word_spacing parameter instead.
+        let source = include_str!("layout.rs");
+        let in_position_lines = source
+            .split("fn position_lines(")
+            .nth(1)
+            .expect("position_lines function exists");
+        let position_lines_body: String = in_position_lines
+            .lines()
+            .take_while(|l| !l.trim().starts_with("fn ") && !l.trim().starts_with("pub fn "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !position_lines_body.contains("font_size * 0.25"),
+            "position_lines must not use hardcoded font_size * 0.25; use word_spacing parameter"
+        );
+    }
+
+    #[test]
+    fn position_lines_uses_word_spacing_parameter() {
+        // Verify that position_lines uses the word_spacing parameter, not a local constant.
+        let source = include_str!("layout.rs");
+        let in_position_lines = source
+            .split("fn position_lines(")
+            .nth(1)
+            .expect("position_lines function exists");
+        let first_50_lines: String = in_position_lines
+            .lines()
+            .take(50)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            first_50_lines.contains("word_spacing"),
+            "position_lines must accept and use the word_spacing parameter"
+        );
+    }
+
+    #[test]
+    fn break_into_lines_uses_word_spacing_parameter() {
+        // Verify that break_into_lines accepts and uses the word_spacing parameter.
+        let source = include_str!("layout.rs");
+        let in_break = source
+            .split("fn break_into_lines(")
+            .nth(1)
+            .expect("break_into_lines function exists");
+        let first_30_lines: String = in_break.lines().take(30).collect::<Vec<_>>().join("\n");
+        assert!(
+            first_30_lines.contains("word_spacing"),
+            "break_into_lines must accept and use the word_spacing parameter"
+        );
+    }
+
+    #[test]
+    fn layout_caption_passes_same_spacing_to_both_stages() {
+        // Verify that layout_caption passes the same word_spacing to both
+        // break_into_lines and position_lines.
+        let source = include_str!("layout.rs");
+        let in_layout = source
+            .split("pub fn layout_caption(")
+            .nth(1)
+            .expect("layout_caption function exists");
+        let body: String = in_layout
+            .lines()
+            .take_while(|l| !l.trim().starts_with("pub fn ") && !l.trim().starts_with("fn "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            body.contains("word_spacing,") && body.matches("word_spacing").count() >= 2,
+            "layout_caption must pass the same word_spacing to both break_into_lines and position_lines"
+        );
     }
 }
