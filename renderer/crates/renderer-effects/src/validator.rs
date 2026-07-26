@@ -16,6 +16,9 @@ use crate::effect::{
     EffectType, GlowParams, TintParams,
 };
 use crate::error::EffectError;
+use renderer_core::validation::{
+    validate_finite, validate_non_negative, validate_opacity, validate_positive,
+};
 
 /// Stateless validator for effect parameters.
 ///
@@ -96,96 +99,83 @@ impl EffectValidator {
 
     /// Validates brightness parameters.
     fn validate_brightness(p: &crate::effect::BrightnessParams) -> Result<(), EffectError> {
-        if !p.factor.is_finite() {
-            return Err(EffectError::InvalidParameter {
-                message: "brightness factor must be finite".into(),
+        validate_finite(p.factor, "brightness factor").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Brightness".into(),
                 param_name: "factor".into(),
-            });
-        }
-        if p.factor < 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "brightness factor must be >= 0.0".into(),
+            }
+        })?;
+        validate_non_negative(p.factor, "brightness factor").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Brightness".into(),
                 param_name: "factor".into(),
-            });
-        }
+            }
+        })?;
         Ok(())
     }
 
     /// Validates contrast parameters.
     fn validate_contrast(p: &crate::effect::ContrastParams) -> Result<(), EffectError> {
-        if !p.factor.is_finite() {
-            return Err(EffectError::InvalidParameter {
-                message: "contrast factor must be finite".into(),
+        validate_finite(p.factor, "contrast factor").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Contrast".into(),
                 param_name: "factor".into(),
-            });
-        }
-        if p.factor < 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "contrast factor must be >= 0.0".into(),
+            }
+        })?;
+        validate_non_negative(p.factor, "contrast factor").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Contrast".into(),
                 param_name: "factor".into(),
-            });
-        }
+            }
+        })?;
         Ok(())
     }
 
     /// Validates saturation parameters.
     fn validate_saturation(p: &crate::effect::SaturationParams) -> Result<(), EffectError> {
-        if !p.factor.is_finite() {
-            return Err(EffectError::InvalidParameter {
-                message: "saturation factor must be finite".into(),
+        validate_finite(p.factor, "saturation factor").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Saturation".into(),
                 param_name: "factor".into(),
-            });
-        }
-        if p.factor < 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "saturation factor must be >= 0.0".into(),
+            }
+        })?;
+        validate_non_negative(p.factor, "saturation factor").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Saturation".into(),
                 param_name: "factor".into(),
-            });
-        }
+            }
+        })?;
         Ok(())
     }
 
     /// Validates gamma parameters.
     fn validate_gamma(p: &crate::effect::GammaParams) -> Result<(), EffectError> {
-        if !p.gamma.is_finite() {
-            return Err(EffectError::InvalidParameter {
-                message: "gamma must be finite".into(),
-                effect_name: "Gamma".into(),
-                param_name: "gamma".into(),
-            });
-        }
-        if p.gamma <= 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "gamma must be > 0.0".into(),
-                effect_name: "Gamma".into(),
-                param_name: "gamma".into(),
-            });
-        }
+        validate_finite(p.gamma, "gamma").map_err(|msg| EffectError::InvalidParameter {
+            message: msg,
+            effect_name: "Gamma".into(),
+            param_name: "gamma".into(),
+        })?;
+        validate_positive(p.gamma, "gamma").map_err(|msg| EffectError::InvalidParameter {
+            message: msg,
+            effect_name: "Gamma".into(),
+            param_name: "gamma".into(),
+        })?;
         Ok(())
     }
 
     /// Validates opacity parameters.
     fn validate_opacity(p: &crate::effect::OpacityParams) -> Result<(), EffectError> {
-        if !p.factor.is_finite() {
-            return Err(EffectError::InvalidParameter {
-                message: "opacity factor must be finite".into(),
-                effect_name: "Opacity".into(),
-                param_name: "factor".into(),
-            });
-        }
-        if !(0.0..=1.0).contains(&p.factor) {
-            return Err(EffectError::InvalidParameter {
-                message: "opacity factor must be in [0.0, 1.0]".into(),
-                effect_name: "Opacity".into(),
-                param_name: "factor".into(),
-            });
-        }
+        validate_opacity(p.factor, "Opacity").map_err(|msg| EffectError::InvalidParameter {
+            message: msg,
+            effect_name: "Opacity".into(),
+            param_name: "factor".into(),
+        })?;
         Ok(())
     }
 
@@ -194,57 +184,65 @@ impl EffectValidator {
         p: &crate::effect::BlurParams,
         _ctx: &EffectContext,
     ) -> Result<(), EffectError> {
-        if !p.radius.is_finite() {
-            return Err(EffectError::InvalidParameter {
-                message: "blur radius must be finite".into(),
-                effect_name: match p.blur_type {
-                    BlurType::Gaussian => "GaussianBlur",
-                    BlurType::Box => "BoxBlur",
-                }
-                .into(),
+        let effect_name = match p.blur_type {
+            BlurType::Gaussian => "GaussianBlur",
+            BlurType::Box => "BoxBlur",
+        };
+        validate_finite(p.radius, &format!("{effect_name} radius")).map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
+                effect_name: effect_name.into(),
                 param_name: "radius".into(),
-            });
-        }
-        if p.radius <= 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "blur radius must be > 0.0".into(),
-                effect_name: match p.blur_type {
-                    BlurType::Gaussian => "GaussianBlur",
-                    BlurType::Box => "BoxBlur",
-                }
-                .into(),
+            }
+        })?;
+        validate_positive(p.radius, &format!("{effect_name} radius")).map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
+                effect_name: effect_name.into(),
                 param_name: "radius".into(),
-            });
-        }
+            }
+        })?;
         Ok(())
     }
 
     /// Validates drop shadow parameters.
     fn validate_drop_shadow(p: &DropShadowParams, ctx: &EffectContext) -> Result<(), EffectError> {
         // Check offset validity
-        if !p.offset_x.is_finite() || !p.offset_y.is_finite() {
-            return Err(EffectError::InvalidParameter {
-                message: "shadow offsets must be finite".into(),
+        validate_finite(p.offset_x, "shadow offset_x").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "DropShadow".into(),
                 param_name: "offset_x".into(),
-            });
-        }
+            }
+        })?;
+        validate_finite(p.offset_y, "shadow offset_y").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
+                effect_name: "DropShadow".into(),
+                param_name: "offset_y".into(),
+            }
+        })?;
         // Check blur radius
-        if !p.blur_radius.is_finite() || p.blur_radius <= 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "shadow blur radius must be finite and > 0.0".into(),
+        validate_finite(p.blur_radius, "shadow blur radius").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "DropShadow".into(),
                 param_name: "blur_radius".into(),
-            });
-        }
-        // Check opacity
-        if !p.opacity.is_finite() || !(0.0..=1.0).contains(&p.opacity) {
-            return Err(EffectError::InvalidParameter {
-                message: "shadow opacity must be finite and in [0.0, 1.0]".into(),
+            }
+        })?;
+        validate_positive(p.blur_radius, "shadow blur radius").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "DropShadow".into(),
-                param_name: "opacity".into(),
-            });
-        }
+                param_name: "blur_radius".into(),
+            }
+        })?;
+        // Check opacity
+        validate_opacity(p.opacity, "DropShadow").map_err(|msg| EffectError::InvalidParameter {
+            message: msg,
+            effect_name: "DropShadow".into(),
+            param_name: "opacity".into(),
+        })?;
         // Check frame dimensions
         if ctx.width() == 0 || ctx.height() == 0 {
             return Err(EffectError::InvalidDimensions {
@@ -256,27 +254,37 @@ impl EffectValidator {
 
     /// Validates glow parameters.
     fn validate_glow(p: &GlowParams, ctx: &EffectContext) -> Result<(), EffectError> {
-        if !p.radius.is_finite() || p.radius <= 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "glow radius must be finite and > 0.0".into(),
+        validate_finite(p.radius, "Glow radius").map_err(|msg| EffectError::InvalidParameter {
+            message: msg,
+            effect_name: "Glow".into(),
+            param_name: "radius".into(),
+        })?;
+        validate_positive(p.radius, "Glow radius").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Glow".into(),
                 param_name: "radius".into(),
-            });
-        }
-        if !p.threshold.is_finite() || !(0.0..=1.0).contains(&p.threshold) {
-            return Err(EffectError::InvalidParameter {
-                message: "glow threshold must be finite and in [0.0, 1.0]".into(),
-                effect_name: "Glow".into(),
-                param_name: "threshold".into(),
-            });
-        }
-        if !p.intensity.is_finite() || p.intensity < 0.0 {
-            return Err(EffectError::InvalidParameter {
-                message: "glow intensity must be finite and >= 0.0".into(),
+            }
+        })?;
+        validate_opacity(p.threshold, "Glow").map_err(|msg| EffectError::InvalidParameter {
+            message: msg,
+            effect_name: "Glow".into(),
+            param_name: "threshold".into(),
+        })?;
+        validate_finite(p.intensity, "Glow intensity").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "Glow".into(),
                 param_name: "intensity".into(),
-            });
-        }
+            }
+        })?;
+        validate_non_negative(p.intensity, "Glow intensity").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
+                effect_name: "Glow".into(),
+                param_name: "intensity".into(),
+            }
+        })?;
         if ctx.width() == 0 || ctx.height() == 0 {
             return Err(EffectError::InvalidDimensions {
                 message: "frame dimensions must be > 0 for glow".into(),
@@ -287,25 +295,23 @@ impl EffectValidator {
 
     /// Validates color overlay parameters.
     fn validate_color_overlay(p: &ColorOverlayParams) -> Result<(), EffectError> {
-        if !p.opacity.is_finite() || !(0.0..=1.0).contains(&p.opacity) {
-            return Err(EffectError::InvalidParameter {
-                message: "overlay opacity must be finite and in [0.0, 1.0]".into(),
+        validate_opacity(p.opacity, "ColorOverlay").map_err(|msg| {
+            EffectError::InvalidParameter {
+                message: msg,
                 effect_name: "ColorOverlay".into(),
                 param_name: "opacity".into(),
-            });
-        }
+            }
+        })?;
         Ok(())
     }
 
     /// Validates tint parameters.
     fn validate_tint(p: &TintParams) -> Result<(), EffectError> {
-        if !p.strength.is_finite() || !(0.0..=1.0).contains(&p.strength) {
-            return Err(EffectError::InvalidParameter {
-                message: "tint strength must be finite and in [0.0, 1.0]".into(),
-                effect_name: "Tint".into(),
-                param_name: "strength".into(),
-            });
-        }
+        validate_opacity(p.strength, "Tint").map_err(|msg| EffectError::InvalidParameter {
+            message: msg,
+            effect_name: "Tint".into(),
+            param_name: "strength".into(),
+        })?;
         Ok(())
     }
 
@@ -1069,57 +1075,5 @@ mod tests {
             }
             _ => panic!("Expected InvalidParameter"),
         }
-    }
-
-    // ------------------------------------------------------------------
-    // Architecture tests
-    // ------------------------------------------------------------------
-
-    #[test]
-    fn no_unwrap_in_production_code() {
-        let source = include_str!("validator.rs");
-        for (i, line) in source.lines().enumerate() {
-            if line.trim().starts_with("#[cfg(test)]") {
-                break;
-            }
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") {
-                continue;
-            }
-            assert!(
-                !trimmed.contains(".unwrap()"),
-                "validator.rs line {}: unwrap() in production code: {}",
-                i + 1,
-                trimmed
-            );
-        }
-    }
-
-    #[test]
-    fn no_println_in_production_code() {
-        let source = include_str!("validator.rs");
-        let prod: String = source
-            .lines()
-            .take_while(|l| !l.trim().starts_with("#[cfg(test)]"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(
-            !prod.contains("println!"),
-            "validator.rs must not contain println! in production code"
-        );
-    }
-
-    #[test]
-    fn no_unsafe_in_validator_module() {
-        let source = include_str!("validator.rs");
-        let prod: String = source
-            .lines()
-            .take_while(|l| !l.trim().starts_with("#[cfg(test)]"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        assert!(
-            !prod.contains("unsafe "),
-            "validator.rs must not contain unsafe in production code"
-        );
     }
 }

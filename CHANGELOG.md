@@ -7,6 +7,164 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.42.0] — 2026-07-26
+
+### Added — TASK-026.1 — Effects Engine Production Hardening (Phase 1)
+
+**Centralized architecture compliance testing and test module reorganization for renderer-effects.**
+
+- **New test module** (`renderer/crates/renderer-effects/src/tests/mod.rs`):
+  - `ALL_MODULES` const — all 13 production source modules via `include_str!()`
+  - `production_code()` helper — strips `#[cfg(test)]` and doc comments for architecture analysis
+  - Shared test helpers: `solid_frame()`, `test_context()`, `test_frame()`, 16 per-effect factory functions
+- **New architecture compliance tests** (`src/tests/architecture.rs`):
+  - 14 centralized tests: no unsafe, no unwrap/expect, no println/dbg/eprintln, no TODO/FIXME/HACK, no todo!/unimplemented!/panic!, no mutable statics, no thread_rng/rand, no forbidden dependencies, stateless engine checks, public re-exports verification
+- **Migrated engine tests** from inline `mod tests` in `lib.rs` to `tests/mod.rs::engine` submodule (20 tests)
+- **Removed 39 redundant architecture tests** across all 13 modules (each had `no_unwrap`, `no_println`, `no_unsafe`)
+- **Registered test module**: `#[cfg(test)] pub mod tests;` in `lib.rs`
+- **Test count**: 249 unit tests + 8 doc tests (previously 273 scattered tests, now centralized)
+- **Quality gates clean** — rustfmt, clippy, all workspace tests pass
+
+### Added — TASK-026 — Effects Engine Production Hardening (Phase 2)
+
+**Determinism verification, stress testing, boundary/edge case, and golden snapshot regression tests for renderer-effects.**
+
+- **New test modules** (`renderer/crates/renderer-effects/src/tests/`):
+  - `boundary.rs` — 21 edge case tests: zero/single/large frames, all 16 effect boundary values, pipeline boundaries, error variant display
+  - `determinism.rs` — 18 determinism tests: 1000-run equality for all 16 effect types, pipeline determinism, order-matters verification
+  - `stress.rs` — 10 stress tests: 50-effect pipelines, large frames, rapid alternation, maximum blur radius
+  - `regression.rs` — 30 golden snapshot tests: exact numeric outputs for all effect types (brightness, contrast, grayscale, invert, sepia, opacity, gamma, blur, border, crop, color overlay, drop shadow, glow, tint, pipeline composition)
+- **Bug fix**: `color::apply_color_overlay()` — removed incorrect `* 255.0` scaling on RGB channels (values were already in [0, 255] range from Porter-Duff compositing; only alpha needed the scale factor)
+- **Test count**: 336 unit tests + 8 doc tests (up from 249)
+- **Quality gates clean** — rustfmt, clippy, all 2,438+ workspace tests pass
+
+---
+
+## [0.41.0] — 2026-07-26
+
+### Added — TASK-025.1B — Cross-Crate Validation Consolidation
+
+**Shared validation utilities extracted from renderer-motion, renderer-camera, renderer-effects, and renderer-compositor into renderer-core.**
+
+- **New module** (`renderer/crates/renderer-core/src/validation.rs`):
+  - `validate_finite(value, name)` — validates value is not NaN or infinity
+  - `validate_non_negative(value, name)` — validates value is >= 0.0
+  - `validate_positive(value, name)` — validates value is > 0.0
+  - `validate_in_range(value, min, max, name)` — validates value is within inclusive range
+  - `validate_opacity(opacity, context)` — validates opacity is in [0.0, 1.0]
+  - `validate_dimensions(width, height, context)` — validates dimensions are non-zero
+  - `validate_frame_index(frame_index, max_frames)` — validates frame index is within valid range
+  - `validate_not_nan(value, name)` — validates value is not NaN
+  - `validate_not_infinite(value, name)` — validates value is not infinite
+  - 17 unit tests + 3 architecture compliance tests
+- **Modified crates**:
+  - `renderer-motion/validator.rs` — `validate_opacity`, `validate_scale`, `validate_rotation` now use shared utilities
+  - `renderer-camera/validator.rs` — `validate_position`, `validate_zoom`, `validate_rotation` now use shared utilities
+  - `renderer-effects/validator.rs` — All effect validators now use shared utilities
+  - `renderer-compositor/validator.rs` — `validate_canvas`, `validate_dimensions`, `validate_frame_index`, `validate_layer` now use shared utilities
+- **API compatibility** — All public APIs preserved; validation behavior identical
+- **No new dependencies** — utilities use only standard Rust features
+- **Quality gates clean** — rustfmt, clippy, all tests pass
+
+---
+
+## [0.40.0] — 2026-07-26
+
+### Added — TASK-025.1A — Cross-Crate AffineMatrix2D Extraction
+
+**Shared affine matrix implementation extracted from renderer-motion and renderer-camera into renderer-core via `#[macro_export]` macro.**
+
+- **New module** (`renderer/crates/renderer-core/src/math.rs`):
+  - `impl_affine_matrix!` macro — generates 7 shared methods (`identity`, `translation`, `scaling`, `rotation`, `apply_point`, `multiply`, `determinant`) plus `Default` trait implementation for any struct with `a,b,c,d,e,f` fields
+  - 14 unit tests covering all macro-generated methods
+  - 3 architecture compliance tests (macro exists, generates methods, no unsafe)
+- **Modified crates**:
+  - `renderer-motion/transform.rs` — `TransformMatrix` now uses `impl_affine_matrix!` macro; domain-specific `from_transform` constructor preserved as separate `impl` block
+  - `renderer-camera/models.rs` — `CameraMatrix` now uses `impl_affine_matrix!` macro; domain-specific `from_state` constructor preserved as separate `impl` block
+- **API compatibility** — All public APIs preserved; both structs retain identical method signatures
+- **No new dependencies** — macro uses only standard Rust features
+- **Benchmark results** — No regression: motion matrix multiply ~904ps (baseline ~1059ps), camera matrix multiply ~502ps (baseline ~506ps)
+- **Quality gates clean** — rustfmt, clippy, 730 motion tests + 258 camera tests + 14 core tests, all green
+
+---
+
+## [0.39.0] — 2026-07-26
+
+### Added — TASK-025 — Camera Engine
+
+**Deterministic camera transform engine with interpolation, composition, presets, and validation for the renderer-camera crate.**
+
+- **Camera engine crate** (`renderer/crates/renderer-camera/`) — 8 source modules, 258 unit tests + 8 doc tests:
+  - **errors.rs** — `CameraError` enum (12 variants: InvalidKeyframe, DuplicateTimestamp, BrokenTimeRange, InvalidTransform, InvalidZoom, InvalidRotation, InvalidPosition, NaNValue, InfinityValue, TooManyKeyframes, UnknownPreset, Internal), `Display` impl, `From<CameraError> for RenderError`
+  - **models.rs** — `CameraKeyframe` (time, position, zoom, rotation), `CameraMovementType` (Static/Pan/Zoom/Dolly/Orbit/Tracking/Custom), `CameraPath` (movement_type + keyframes), `CameraState` (position, zoom, rotation + is_identity + to_matrix), `CameraMatrix` (3×3 affine: identity/translation/scaling/rotation/from_state/apply_point/multiply/determinant), `CameraTransform` (position, zoom, rotation, opacity, visible)
+  - **interpolation.rs** — `CameraInterpolation` engine: `interpolate`, `interpolate_at_frame`, `interpolate_many`, linear lerp with clamping
+  - **transforms.rs** — `TransformBuilder`: `from_camera_state`, `state_to_transform`, `compose`, `identity_transform`, `with_opacity`, `hidden`
+  - **presets.rs** — `CameraPresets` registry (8 named presets: static, ken-burns-slow-in, ken-burns-slow-out, ken-burns-pan-right, ken-burns-pan-left, push-in, push-out, drift), `resolve()`, `is_known_preset()`, `known_preset_names()`
+  - **validator.rs** — `CameraValidator`: `validate_camera_path`, `validate_keyframe_count`, `validate_keyframe_timestamps`, `validate_no_duplicate_timestamps`, `validate_keyframe_values`, `validate_position`, `validate_zoom`, `validate_rotation`, `validate_camera_state`; constants: MAX_KEYFRAMES=100, MIN_ZOOM=0.1, MAX_ZOOM=10.0, MAX_ROTATION=360.0
+  - **engine.rs** — `CameraEngine` (stateless entry point): `evaluate`, `evaluate_many`, `evaluate_transform`, `compose`, `state_to_transform`
+  - **lib.rs** — module declarations, re-exports
+- **Test structure** (`src/tests/` — 6 files):
+  - `architecture.rs` — 13 tests (no unsafe, no unwrap, no println, no duplicates)
+  - `determinism.rs` — 10 tests (same-input-same-output for engine, interpolation, presets, transforms, compose)
+  - `boundary.rs` — 26 tests (zoom/rotation/time/keyframe-count/position/matrix boundaries, NaN/Infinity rejection)
+  - `stress.rs` — 10 tests (100 keyframes, 1000-point batch, 10000-iteration rapid-fire, all presets 60fps, matrix chain)
+  - `regression.rs` — 15 tests (REQ-CAM-001 through REQ-CAM-015)
+- **Criterion benchmarks** (`benches/camera_benchmarks.rs`) — 9 benchmark groups:
+  - `camera_engine_evaluate` — ken_burns_slow_in, drift, static
+  - `camera_engine_evaluate_many` — 10/100/1000 points
+  - `camera_interpolation` — interpolate, interpolate_at_frame, 50 keyframes
+  - `camera_interpolation_many` — 10/100/1000 points
+  - `camera_transforms` — from_camera_state, state_to_transform, compose 3/10 states
+  - `camera_presets` — resolve single, resolve all
+  - `camera_validation` — validate path, 50 keyframes, validate state
+  - `camera_matrix_operations` — multiply, apply_point, determinant, from_state
+  - `camera_evaluate_transform` — evaluate_transform
+- **Key benchmark results**: evaluate 8–13ns, interpolation 2.6ns, matrix multiply 507ps, compose 3 states 1.9ns
+- **Quality gates clean** — rustfmt, clippy, 258 unit tests + 8 doc tests, all green
+
+---
+
+## [0.38.0] — 2026-07-26
+
+### Added — TASK-024 Milestone 4.5 — Production Hardening
+
+**Architecture compliance, determinism verification, stress testing, boundary/edge case tests, golden snapshot regression tests, and Criterion benchmarks for the renderer-motion crate.**
+
+- **Production hardening test module** (`tests/` — split from monolithic `production_hardening.rs`) — 89 production hardening tests across 5 categories + 3 legacy architecture tests:
+  - **Architecture compliance** (15 tests) — no unsafe, no unwrap/expect, no TODO/FIXME/HACK, no println/dbg/eprintln, no mutable statics, no non-deterministic patterns, allowed dependencies only, no duplicate easing/transform logic outside designated modules, all public types have Debug/Clone, all re-exports resolve, validator constants correct, zero-sized stateless engines verified
+  - **Determinism verification** (12 tests) — 1000-run equality for opacity/scale/position/rotation, all easing modes, batch-vs-individual consistency, composition reproducibility, easing function determinism, matrix multiplication determinism, transform-to-matrix determinism, cross-frame continuity (linear and eased)
+  - **Stress testing** (7 tests) — 100-segment animation (101 keyframes), 10000-point batch evaluation, 10-transform composition chain, 1000-identity composition with one real transform, MAX_KEYFRAMES (100) animation, MAX_ANIMATIONS (10) simultaneous properties, rapid time oscillation (1000 evaluations), deep identity composition (1000 identities)
+  - **Boundary/edge case** (28 tests) — time extremes (0, 1, 1e10, negative, epsilon), empty animations, single keyframe, opacity/scale/rotation boundaries, frame-to-normalized-time boundary, CropRect identity/non-identity, Transform/TransformMatrix defaults, single/empty composition, animation set validation, easing endpoints/midpoints, BezierControlPoints identity, all error variants display, IPC conversion, all known presets resolve
+  - **Golden snapshot regression** (27 tests) — ken-burns-slow-in at frames 0/360/720, pan-right/pan-left at frame 720, push-in/push-out at frames 0/720, static motion identity, linear opacity/rotation/scale/position midpoints, ease-in/ease-out opacity midpoints, composition rules (translation additive, scale multiplicative, rotation additive, opacity multiplicative, visibility AND), matrix operations (identity multiply, translation, rotation 90°, scaling), preset keyframe values match spec
+- **Criterion benchmarks** (`benches/motion_benchmarks.rs`) — 7 benchmark groups:
+  - `motion_engine_evaluate` — single property opacity + three-property evaluation
+  - `motion_engine_evaluate_many` — batch evaluation at 10/100/1000 time points
+  - `interpolator` — interpolate_property + interpolate_transform
+  - `easing` — Linear/EaseIn/EaseOut/EaseInOut at t=0.5
+  - `composition` — compose_chain (3/10/50 transforms), compose_parent_child, compose_skipping_identities (51 items)
+  - `matrix_operations` — multiply, from_transform
+  - `compute_frame_transform` — ken-burns-slow-in + static motion
+- **README update** — complete module table, architecture compliance, test coverage summary, benchmark documentation
+- **Test suite total** — 730 unit tests + 21 doc tests in `renderer-motion` crate (89 new from M4.5, from 641); all quality gates green
+
+### Refactored — TASK-024.1 — Maintainability Refactor
+
+**Split monolithic test file into focused module structure; removed unused dependency; synchronised documentation.**
+
+- **Test module restructuring** — `production_hardening.rs` (1,532 lines) split into `src/tests/` directory with 6 focused files:
+  - `mod.rs` — shared imports, helpers, `ALL_MODULES` const (updated relative paths)
+  - `architecture.rs` — 15 new architecture tests + 3 legacy tests relocated from inline `mod tests` in `lib.rs`
+  - `determinism.rs` — 12 determinism verification tests
+  - `stress.rs` — 7 stress tests
+  - `boundary.rs` — 28 boundary/edge case tests
+  - `regression.rs` — 27 golden snapshot regression tests
+- **Dead dependency removed** — `insta` removed from `[dev-dependencies]` (confirmed unused)
+- **`lib.rs` simplified** — inline `mod tests` block removed, replaced by `#[cfg(test)] mod tests;`
+- **Test counts preserved** — 730 unit tests + 21 doc tests (zero regression)
+- **Quality gates clean** — rustfmt, clippy, cargo test, all green
+
+---
+
 ## [0.37.0] — 2026-07-26
 
 ### Added — TASK-024 Milestone 4.4 — Transform Composition

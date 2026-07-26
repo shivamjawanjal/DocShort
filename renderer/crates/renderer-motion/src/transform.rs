@@ -153,6 +153,10 @@ impl Default for Transform {
 /// Matrix multiplication follows `self * other`, meaning points are
 /// first transformed by `other`, then by `self`.
 ///
+/// The shared matrix methods (identity, translation, scaling, rotation,
+/// apply_point, multiply, determinant, Default) are provided by the
+/// [`renderer_core::impl_affine_matrix!`] macro.
+///
 /// # Examples
 ///
 /// ```
@@ -183,84 +187,10 @@ pub struct TransformMatrix {
     pub f: f64,
 }
 
+// Shared matrix methods provided by renderer-core.
+renderer_core::impl_affine_matrix!(TransformMatrix);
+
 impl TransformMatrix {
-    /// Identity matrix (no transformation).
-    pub fn identity() -> Self {
-        Self {
-            a: 1.0,
-            b: 0.0,
-            c: 0.0,
-            d: 1.0,
-            e: 0.0,
-            f: 0.0,
-        }
-    }
-
-    /// Creates a translation matrix.
-    pub fn translation(tx: f64, ty: f64) -> Self {
-        Self {
-            a: 1.0,
-            b: 0.0,
-            c: 0.0,
-            d: 1.0,
-            e: tx,
-            f: ty,
-        }
-    }
-
-    /// Creates a scaling matrix.
-    pub fn scaling(sx: f64, sy: f64) -> Self {
-        Self {
-            a: sx,
-            b: 0.0,
-            c: 0.0,
-            d: sy,
-            e: 0.0,
-            f: 0.0,
-        }
-    }
-
-    /// Creates a rotation matrix from angle in degrees (counter-clockwise).
-    pub fn rotation(degrees: f64) -> Self {
-        let rad = degrees.to_radians();
-        let cos = rad.cos();
-        let sin = rad.sin();
-        Self {
-            a: cos,
-            b: -sin,
-            c: sin,
-            d: cos,
-            e: 0.0,
-            f: 0.0,
-        }
-    }
-
-    /// Applies this matrix to a point `(x, y)` and returns `(x', y')`.
-    pub fn apply_point(&self, x: f64, y: f64) -> (f64, f64) {
-        let x2 = self.a * x + self.b * y + self.e;
-        let y2 = self.c * x + self.d * y + self.f;
-        (x2, y2)
-    }
-
-    /// Multiplies two matrices: `self * other`.
-    ///
-    /// When applied to a point, `other` is applied first, then `self`.
-    pub fn multiply(&self, other: &TransformMatrix) -> TransformMatrix {
-        TransformMatrix {
-            a: self.a * other.a + self.b * other.c,
-            b: self.a * other.b + self.b * other.d,
-            c: self.c * other.a + self.d * other.c,
-            d: self.c * other.b + self.d * other.d,
-            e: self.a * other.e + self.b * other.f + self.e,
-            f: self.c * other.e + self.d * other.f + self.f,
-        }
-    }
-
-    /// Returns the determinant of the matrix.
-    pub fn determinant(&self) -> f64 {
-        self.a * self.d - self.b * self.c
-    }
-
     /// Builds an affine matrix from a [`Transform`].
     ///
     /// Applies scale, rotation, and translation in the canonical order:
@@ -273,12 +203,6 @@ impl TransformMatrix {
         let translate = Self::translation(t.translate_x, t.translate_y);
         // order: translate * rotate * scale
         translate.multiply(&rotate.multiply(&scale))
-    }
-}
-
-impl Default for TransformMatrix {
-    fn default() -> Self {
-        Self::identity()
     }
 }
 

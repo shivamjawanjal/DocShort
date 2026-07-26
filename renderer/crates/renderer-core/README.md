@@ -12,6 +12,8 @@ Core types, error hierarchy, IPC protocol, configuration, and project model for 
 | `progress` | `ProgressReport`, `Stage` enum — structured progress via stdout |
 | `ipc` | stdin JSON parsing, stdout JSON writing, exit code management |
 | `deterministic` | Deterministic JSON serialization (sorted keys, compact separators) |
+| `math` | `impl_affine_matrix!` macro — shared 3×3 affine matrix implementation for renderer-motion and renderer-camera |
+| `validation` | Shared validation utilities (finite, non-negative, positive, range, opacity, dimensions, frame index) |
 
 ## Architecture Compliance
 

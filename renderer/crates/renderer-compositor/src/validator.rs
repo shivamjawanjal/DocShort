@@ -16,6 +16,7 @@ use crate::blend::BlendMode;
 use crate::canvas::{Canvas, MAX_CANVAS_DIMENSION};
 use crate::error::CompositionError;
 use crate::layer::Layer;
+use renderer_core::validation::{validate_dimensions, validate_frame_index};
 
 /// Validates composition parameters and layers before compositing.
 ///
@@ -59,13 +60,11 @@ impl CompositionValidator {
     /// Validates canvas dimensions are within allowed bounds.
     pub fn validate_canvas(canvas: &Canvas) -> Result<(), CompositionError> {
         let (w, h) = canvas.dimensions();
-        if w == 0 || h == 0 {
-            return Err(CompositionError::InvalidDimensions {
-                message: format!("Canvas dimensions must be non-zero, got {w}x{h}"),
-                width: w,
-                height: h,
-            });
-        }
+        validate_dimensions(w, h, "canvas").map_err(|msg| CompositionError::InvalidDimensions {
+            message: msg,
+            width: w,
+            height: h,
+        })?;
         if w > MAX_CANVAS_DIMENSION || h > MAX_CANVAS_DIMENSION {
             return Err(CompositionError::InvalidDimensions {
                 message: format!("Canvas dimensions {w}x{h} exceed maximum {MAX_CANVAS_DIMENSION}"),
@@ -119,8 +118,8 @@ impl CompositionValidator {
         }
 
         // Check layer dimensions are non-zero
-        if layer.width() == 0 || layer.height() == 0 {
-            return Err(CompositionError::InvalidLayer {
+        validate_dimensions(layer.width(), layer.height(), &format!("Layer {index}")).map_err(
+            |_msg| CompositionError::InvalidLayer {
                 message: format!(
                     "Layer {index} ('{}') has zero dimensions: {}x{}",
                     layer.asset_id(),
@@ -128,8 +127,8 @@ impl CompositionValidator {
                     layer.height()
                 ),
                 layer_index: index,
-            });
-        }
+            },
+        )?;
 
         // Check layer dimensions don't exceed canvas dimensions
         let (cw, ch) = canvas.dimensions();
@@ -146,16 +145,11 @@ impl CompositionValidator {
         }
 
         // Check opacity is in range
-        if layer.opacity() < 0.0 || layer.opacity() > 1.0 {
-            return Err(CompositionError::InvalidLayer {
-                message: format!(
-                    "Layer {index} ('{}') opacity {} is out of range [0.0, 1.0]",
-                    layer.asset_id(),
-                    layer.opacity()
-                ),
+        renderer_core::validation::validate_opacity(layer.opacity(), &format!("Layer {index}"))
+            .map_err(|msg| CompositionError::InvalidLayer {
+                message: format!("Layer {index} ('{}') {msg}", layer.asset_id()),
                 layer_index: index,
-            });
-        }
+            })?;
 
         Ok(())
     }
@@ -170,13 +164,13 @@ impl CompositionValidator {
 
     /// Validates that canvas dimensions are within the allowed range.
     pub fn validate_dimensions(width: u32, height: u32) -> Result<(), CompositionError> {
-        if width == 0 || height == 0 {
-            return Err(CompositionError::InvalidDimensions {
-                message: format!("Dimensions must be non-zero, got {width}x{height}"),
+        validate_dimensions(width, height, "canvas").map_err(|msg| {
+            CompositionError::InvalidDimensions {
+                message: msg,
                 width,
                 height,
-            });
-        }
+            }
+        })?;
         if width > MAX_CANVAS_DIMENSION || height > MAX_CANVAS_DIMENSION {
             return Err(CompositionError::InvalidDimensions {
                 message: format!(
@@ -191,13 +185,13 @@ impl CompositionValidator {
 
     /// Validates that a frame index is within the valid range.
     pub fn validate_frame_index(frame_index: u64, max_frames: u64) -> Result<(), CompositionError> {
-        if frame_index >= max_frames {
-            return Err(CompositionError::FrameOverflow {
-                message: format!("Frame index {frame_index} exceeds maximum {max_frames}"),
+        validate_frame_index(frame_index, max_frames).map_err(|msg| {
+            CompositionError::FrameOverflow {
+                message: msg,
                 frame_index,
                 max_frames,
-            });
-        }
+            }
+        })?;
         Ok(())
     }
 }

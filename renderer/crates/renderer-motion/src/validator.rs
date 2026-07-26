@@ -36,6 +36,7 @@ use crate::animation::Animation;
 use crate::error::MotionError;
 use crate::keyframe::KeyframeProperty;
 use crate::presets::is_known_preset;
+use renderer_core::validation::{validate_finite, validate_non_negative, validate_opacity};
 
 /// Maximum keyframes per animation.
 pub const MAX_KEYFRAMES: usize = 100;
@@ -136,37 +137,23 @@ impl MotionValidator {
 
     /// Validates opacity value range.
     pub fn validate_opacity(opacity: f64) -> Result<(), MotionError> {
-        if !(0.0..=1.0).contains(&opacity) {
-            return Err(MotionError::InvalidOpacity {
-                message: format!("opacity must be in [0.0, 1.0], got {opacity}"),
-            });
-        }
-        Ok(())
+        validate_opacity(opacity, "opacity")
+            .map_err(|msg| MotionError::InvalidOpacity { message: msg })
     }
 
     /// Validates scale values are non-negative.
     pub fn validate_scale(scale_x: f64, scale_y: f64) -> Result<(), MotionError> {
-        if scale_x < 0.0 {
-            return Err(MotionError::NegativeScale {
-                message: format!("scale_x must be >= 0.0, got {scale_x}"),
-            });
-        }
-        if scale_y < 0.0 {
-            return Err(MotionError::NegativeScale {
-                message: format!("scale_y must be >= 0.0, got {scale_y}"),
-            });
-        }
+        validate_non_negative(scale_x, "scale_x")
+            .map_err(|msg| MotionError::NegativeScale { message: msg })?;
+        validate_non_negative(scale_y, "scale_y")
+            .map_err(|msg| MotionError::NegativeScale { message: msg })?;
         Ok(())
     }
 
     /// Validates rotation angle (typically -360..360 but not strictly enforced).
     pub fn validate_rotation(rotation: f64) -> Result<(), MotionError> {
-        if !rotation.is_finite() {
-            return Err(MotionError::OutOfRange {
-                message: format!("rotation must be finite, got {rotation}"),
-            });
-        }
-        Ok(())
+        validate_finite(rotation, "rotation")
+            .map_err(|msg| MotionError::OutOfRange { message: msg })
     }
 
     /// Validates a single keyframe property.

@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.37.0
+**Version:** 0.42.0
 **Sprint:** 7
-**Milestone:** TASK-024 M4.4 FROZEN — Transform Composition
+**Milestone:** TASK-026 Effects Engine Production Hardening (Phase 1 + 2) — COMPLETE
 
 ## Completed
 
@@ -77,15 +77,16 @@
   - Milestone 3.3: RendererManager Orchestration (RecoveryPolicy, RenderStatistics, ProviderEntry, thread-safe dispatch, health monitoring, recovery, cancellation, shutdown, 164 tests)
    - Milestone 3.4: End-to-End Integration Tests (102 tests: full pipeline, validate, inspect, progress, cancellation, timeout, recovery, cross-layer, architecture compliance)
    - Milestone 3.5: Production Hardening (315 tests: stress, stability, determinism, recovery, performance, logging, architecture audit, API stability, IPC deep-dive, parser edge cases, manager lifecycle, recovery policy, cancellation token, validator, process state machine, timeout config, IPC messages, exception hierarchy, concurrent manager operations, model defaults)
-- TASK-024: Motion Engine — Milestones 4.1, 4.2, 4.3 & 4.4 Complete (FROZEN v0.37.0) (renderer-motion: presets.rs, compute.rs, easing.rs, animation.rs, interpolator.rs, composition.rs extensions, 641 tests total in crate — 108 new composition tests from M4.4)
+- TASK-024: Motion Engine — Milestones 4.1, 4.2, 4.3, 4.4 & 4.5 Complete + Maintainability Refactor (renderer-motion: presets.rs, compute.rs, easing.rs, animation.rs, interpolator.rs, composition.rs extensions, `tests/` module (6 files, split from monolithic production_hardening.rs), motion_benchmarks.rs, 730 unit tests + 21 doc tests total in crate — 89 production hardening + 3 legacy tests; unused `insta` dependency removed)
   - Milestone 4.1: Preset Registry and Resolve (8 named presets, resolve_motion(), CameraMotion.1 keyframe support, validate_camera_motion(), validate_preset(), UnknownPreset/InvalidDimensions/DegenerateTransform error variants)
   - Milestone 4.2: Compute Transform (compute_frame_transform(), frame_to_normalized_time(), MotionEngine::evaluate_many(), keyframe time domain bug fix, 64 new tests)
   - Milestone 4.3: Easing Application (Hold animation type, Cubic Bezier Newton-Raphson solver, apply_easing() canonical function, easing override for keyframe motions, bezier_points on Animation, 80 new tests)
   - Milestone 4.4: Transform Composition (TransformComposer, CompositionOrder, compose/compose_parent_child/compose_chain/compose_skipping_identities/compose_to_matrix/batch_compose, is_identity(), 108 new tests)
+  - Milestone 4.5: Production Hardening (architecture compliance, determinism verification, stress testing, boundary/edge case tests, golden snapshot regression tests, Criterion benchmarks, 89 new tests)
 
 ## Current Task
 
-TASK-024 M4.4 Transform Composition — FROZEN (v0.37.0). 641 tests in renderer-motion crate (108 new from M4.4). All quality gates clean (rustfmt, clippy, cargo test — ~2,000+ tests pass). Next: M4.5.
+TASK-026 Effects Engine Production Hardening (Phase 2) — COMPLETE. 87 new tests: boundary/edge case, determinism verification, stress testing, golden snapshot regression. Bug fix in `apply_color_overlay()` (incorrect RGB scaling). 336 unit tests + 8 doc tests.
 
 ## Current Sprint
 Sprint 7
@@ -113,6 +114,12 @@ Completed:
 ✅ TASK-024 Motion Engine — Milestone 4.2: Compute Transform
 ✅ TASK-024 Motion Engine — Milestone 4.3: Easing Application
 ✅ TASK-024 Motion Engine — Milestone 4.4: Transform Composition (FROZEN v0.37.0)
+✅ TASK-024 Motion Engine — Milestone 4.5: Production Hardening (v0.38.0)
+✅ TASK-024.1 Post-M4.5 Maintainability Refactor (test module restructuring, dead dependency removal)
+✅ TASK-025.1A Cross-Crate AffineMatrix2D Extraction (shared matrix macro in renderer-core, API preserved)
+✅ TASK-025.1B Cross-Crate Validation Consolidation (shared validation utilities in renderer-core, 4 crates updated)
+✅ TASK-026.1 Effects Engine Production Hardening Phase 1 (centralized architecture tests, test module reorganization)
+✅ TASK-026 Effects Engine Production Hardening Phase 2 (determinism, stress, boundary, regression tests; color overlay bug fix)
 
 ## Next Tasks
 
@@ -139,8 +146,8 @@ Completed:
 | Python test code | ~2.5 MB |
 | Python tests | 9,131 |
 | Python test pass rate | 100% |
-| Rust source files | 75 (11 crates, 60+ source modules) |
-| Rust tests | 2,000+ + 27 doc-tests |
+| Rust source files | 83 (12 crates, 68+ source modules) |
+| Rust tests | 2,438 + 64 doc-tests |
 | Rust test pass rate | 100% |
 | Lint (ruff) | All checks passed |
 | Lint (clippy) | All checks passed |

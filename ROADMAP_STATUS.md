@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-26 (Sprint 7 — TASK-024 Motion Engine M4.4 FROZEN v0.37.0)
+**Last Updated:** 2026-07-26 (Sprint 7 — TASK-026 Effects Engine Production Hardening Phase 1+2 COMPLETE)
 
 ---
 
@@ -41,9 +41,11 @@
 |---|---|---|---|
 | Renderer Python Module | ✅ Milestones 1, 2, 3 | TASK-022 | Python control interface + Asset Loader subsystem + Frame Composition Engine (frame models, layer engine, text renderer, subtitle renderer, frame composer, 671 tests) |
 | Renderer (Rust) | ✅ Milestones 1, 2.1–2.6, 3.3, 3.4, 3.5 Complete | TASK-023 | Architecture & subprocess bridge (M1: 148 Python tests) + Core (M2.1: renderer-core, 91 tests) + Timeline (M2.2: renderer-timeline, 212 tests) + Image (M2.3: renderer-image, 253 tests) + Motion (M2.4: renderer-motion, 453 tests) + Effects (273 tests) + Compositor (226 tests) + Subtitle (54 tests) + Audio (42 tests) + Encoder (40 tests) + Exporter (32 tests) + IPC/CLI (M2.5: 40 unit + 29 integration + 7 golden tests + 6 benchmarks) + Hardening (M2.6: 60 tests, CI pipeline, 11 READMEs) + RendererManager (M3.3: 164 tests) + End-to-End Integration (M3.4: 102 tests) + Production Hardening (M3.5: 315 tests) — 1,840 Rust tests + 717 Python tests total |
-| Motion Engine | ✅ Milestone 4.4 FROZEN (v0.37.0) | TASK-024 | Transform Composition: TransformComposer, CompositionOrder, compose/chain/skip-identities/batch/to-matrix, is_identity(). 641 tests in renderer-motion crate. Easing Application: Hold, Cubic Bezier, apply_easing(). Preset Registry: 8 named presets, resolve_motion(). Compute Transform: compute_frame_transform(). |
-| Camera Engine | ⬜️ Pending | TASK-025 | Pure Rust |
-| Effects Engine | ⬜️ Pending | TASK-026 | Pure Rust |
+| Motion Engine | ✅ Milestone 4.5 COMPLETE + Maintainability Refactor, crate frozen | TASK-024 | Production Hardening: architecture compliance, determinism verification, stress tests, boundary/edge case tests, golden snapshot regression tests, Criterion benchmarks. Refactor: monolithic test file split into `tests/` module (6 files), `insta` removed. 730 tests in renderer-motion crate (89 production hardening + 3 legacy). Easing Application: Hold, Cubic Bezier, apply_easing(). Preset Registry: 8 named presets, resolve_motion(). Compute Transform: compute_frame_transform(). Transform Composition: TransformComposer, CompositionOrder. |
+| Camera Engine | ✅ Complete | TASK-025 | Pure Rust — 8 source modules, 258 unit tests + 8 doc tests, 9 Criterion benchmark groups. CameraEngine, CameraInterpolation, TransformBuilder, CameraPresets (8 presets), CameraValidator, CameraMatrix (3×3 affine). All quality gates clean. |
+| Camera Engine (AffineMatrix2D Extraction) | ✅ Complete | TASK-025.1A | Cross-crate shared matrix via `impl_affine_matrix!` macro in renderer-core. Both TransformMatrix and CameraMatrix use shared implementation. No API changes, no regression. |
+| Camera Engine (Validation Consolidation) | ✅ Complete | TASK-025.1B | Cross-crate shared validation utilities in renderer-core. Updated renderer-motion, renderer-camera, renderer-effects, renderer-compositor to use shared primitives. No API changes, no regression. |
+| Effects Engine | ✅ Production Hardening Phase 1+2 | TASK-026/026.1 | Pure Rust — 13 source modules, 336 unit tests + 8 doc tests. Centralized architecture compliance tests (14), determinism/stress/boundary/regression tests (87 new), color overlay bug fix, shared test helpers. |
 | Subtitle Engine | ⬜️ Pending | TASK-027 | Pure Rust |
 
 ## Phase 4: Media Backend (Sprints 7–8)

@@ -6,6 +6,7 @@ members = [
     "crates/renderer-timeline",
     "crates/renderer-image",
     "crates/renderer-motion",
+    "crates/renderer-camera",
     "crates/renderer-compositor",
     "crates/renderer-effects",
     "crates/renderer-subtitle",

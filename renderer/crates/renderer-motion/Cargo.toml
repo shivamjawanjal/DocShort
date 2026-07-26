@@ -18,4 +18,7 @@ image.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true
-insta.workspace = true
+
+[[bench]]
+name = "motion_benchmarks"
+harness = false
