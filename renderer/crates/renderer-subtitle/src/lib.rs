@@ -9,6 +9,8 @@
 //!   background pill computation, and style defaults.
 //! - **Caption rendering** ([`render`]) — rasterizing glyphs onto RGBA
 //!   buffers with word-level color highlighting.
+//! - **Error types** ([`error`]) — domain-specific [`error::SubtitleError`]
+//!   with conversion to [`renderer_core::error::RenderError`].
 //!
 //! # Architecture
 //!
@@ -20,6 +22,7 @@
 //! 3. The renderer internally resolves styles, computes layout,
 //!    draws background pills, and rasterizes glyphs.
 
+pub mod error;
 pub mod font;
 pub mod layout;
 pub mod render;
@@ -27,6 +30,7 @@ pub mod render;
 pub use renderer_core;
 
 /// Re-export commonly used types for convenience.
+pub use error::SubtitleError;
 pub use font::{CachedFont, FontCache};
 pub use layout::{CaptionLayout, CaptionPosition, LayoutLine, PositionedWord, ResolvedStyle};
 pub use render::{render_caption, RenderParams};

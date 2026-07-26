@@ -127,7 +127,10 @@ impl FontCache {
         Ok(self
             .fonts
             .get(path)
-            .expect("font was just inserted or already present"))
+            .ok_or_else(|| crate::error::SubtitleError::Font {
+                message: "font cache lookup failed after insert".into(),
+                font_path: path.into(),
+            })?)
     }
 
     /// Loads a font from raw bytes and returns metrics.
@@ -408,6 +411,26 @@ mod tests {
             assert!(
                 !trimmed.contains(".unwrap()"),
                 "font.rs line {}: unwrap() in production code: {}",
+                i + 1,
+                trimmed
+            );
+        }
+    }
+
+    #[test]
+    fn no_expect_in_production_code() {
+        let source = include_str!("font.rs");
+        for (i, line) in source.lines().enumerate() {
+            if line.trim().starts_with("#[cfg(test)]") {
+                break;
+            }
+            let trimmed = line.trim();
+            if trimmed.starts_with("//") || trimmed.starts_with('#') {
+                continue;
+            }
+            assert!(
+                !trimmed.contains(".expect("),
+                "font.rs line {}: expect() in production code: {}",
                 i + 1,
                 trimmed
             );
