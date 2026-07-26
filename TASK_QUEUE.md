@@ -1,6 +1,6 @@
 # DocShort AI — Task Queue
 
-**Last Updated:** 2026-07-26 (TASK-027 ADR-012 Approved)
+**Last Updated:** 2026-07-26 (TASK-027 M1 COMPLETE)
 
 ---
 
@@ -51,19 +51,19 @@
 **Total Estimate:** 8 days across 3 milestones
 **Classification:** Production Hardening + Controlled Feature Expansion
 
-#### M1 — Bug Fixes & Production Infrastructure (3 Days)
+#### M1 — Bug Fixes & Production Infrastructure (3 Days) ✅ COMPLETE
 
-* Replace `expect()` with proper error propagation in font.rs
-* Remove silent `unwrap_or(0.0)` measurement failures in layout.rs
-* Fix word spacing mismatch between `break_into_lines` and `position_lines`
-* Introduce `SubtitleError` (4 variants: Font, Layout, Render, Validation)
-* Add `SubtitleValidator` (6 validation methods)
-* Add `no_expect` architecture compliance tests
-* Remove unused dependencies (`serde`, `tracing`)
-* Reduce `render_words` visibility from `pub` to `pub(crate)`
+* Replace `expect()` with proper error propagation in font.rs ✅
+* Remove silent `unwrap_or(0.0)` measurement failures in layout.rs ✅
+* Fix word spacing mismatch between `break_into_lines` and `position_lines` ✅
+* Introduce `SubtitleError` (4 variants: Font, Layout, Render, Validation) ✅
+* Add `SubtitleValidator` (6 validation methods) ✅
+* Add `no_expect` architecture compliance tests ✅
+* Remove unused dependencies (`serde`, `tracing`) ✅
+* Reduce `render_words` visibility from `pub` to `pub(crate)` ✅
 * Reorganize tests to modern `tests/` subdirectory pattern (architecture, boundary, determinism, regression, stress)
 
-**Deliverable:** Production-hardened subtitle renderer with no functional changes to public API.
+**Deliverable:** Production-hardened subtitle renderer with no functional changes to public API. ✅ DELIVERED
 
 #### M2 — Performance & Animation (3 Days)
 

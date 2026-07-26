@@ -1,8 +1,8 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.42.0
+**Version:** 0.43.0
 **Sprint:** 7
-**Milestone:** TASK-026 Effects Engine Production Hardening (Phase 1 + 2) — COMPLETE
+**Milestone:** TASK-027 Subtitle Engine M1 — COMPLETE
 
 ## Completed
 
@@ -86,7 +86,7 @@
 
 ## Current Task
 
-TASK-026 Effects Engine Production Hardening (Phase 2) — COMPLETE. 87 new tests: boundary/edge case, determinism verification, stress testing, golden snapshot regression. Bug fix in `apply_color_overlay()` (incorrect RGB scaling). 336 unit tests + 8 doc tests.
+TASK-027 Subtitle Engine M1 — COMPLETE. SubtitleError (4 variants), SubtitleValidator (6 methods, 44 tests), expect() removed, unwrap_or(0.0) removed, word spacing unified, render_words restricted to pub(crate), serde/tracing removed. 113 subtitle tests. Zero unwrap/expect in production code.
 
 ## Current Sprint
 Sprint 7
@@ -120,6 +120,7 @@ Completed:
 ✅ TASK-025.1B Cross-Crate Validation Consolidation (shared validation utilities in renderer-core, 4 crates updated)
 ✅ TASK-026.1 Effects Engine Production Hardening Phase 1 (centralized architecture tests, test module reorganization)
 ✅ TASK-026 Effects Engine Production Hardening Phase 2 (determinism, stress, boundary, regression tests; color overlay bug fix)
+✅ TASK-027 Subtitle Engine M1 (SubtitleError, SubtitleValidator, expect/unwrap removal, dependency cleanup, 113 tests)
 
 ## Next Tasks
 
@@ -131,7 +132,8 @@ Completed:
 | TASK-024 | Motion Engine M4.5 | Sprint 7 | Medium | TASK-024 M4.4 ✅ |
 | TASK-025 | Camera Engine | Sprint 7+ | High | TASK-024 |
 | TASK-026 | Effects Engine | Sprint 7+ | Medium | None |
-| TASK-027 | Subtitle Engine | Sprint 7+ | Medium | None |
+| TASK-027 | Subtitle Engine M1 | Sprint 7+ | Medium | None | ✅ |
+| TASK-027 | Subtitle Engine M2 | Sprint 7+ | Medium | TASK-027 M1 ✅ |
 | TASK-028 | Audio Engine (C++) | Sprint 7+ | High | FFmpeg libs |
 | TASK-029 | FFmpeg Engine (C++) | Sprint 7+ | High | FFmpeg libs |
 | TASK-030 | Exporter | Sprint 7+ | High | TASK-028, TASK-029 |
@@ -147,7 +149,7 @@ Completed:
 | Python tests | 9,131 |
 | Python test pass rate | 100% |
 | Rust source files | 83 (12 crates, 68+ source modules) |
-| Rust tests | 2,438 + 64 doc-tests |
+| Rust tests | 2,581 + 74 doc-tests |
 | Rust test pass rate | 100% |
 | Lint (ruff) | All checks passed |
 | Lint (clippy) | All checks passed |

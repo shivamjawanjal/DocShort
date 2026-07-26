@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-26 (Sprint 7 — TASK-026 Effects Engine Production Hardening Phase 1+2 COMPLETE)
+**Last Updated:** 2026-07-26 (Sprint 7 — TASK-027 Subtitle Engine M1 COMPLETE)
 
 ---
 
@@ -46,7 +46,7 @@
 | Camera Engine (AffineMatrix2D Extraction) | ✅ Complete | TASK-025.1A | Cross-crate shared matrix via `impl_affine_matrix!` macro in renderer-core. Both TransformMatrix and CameraMatrix use shared implementation. No API changes, no regression. |
 | Camera Engine (Validation Consolidation) | ✅ Complete | TASK-025.1B | Cross-crate shared validation utilities in renderer-core. Updated renderer-motion, renderer-camera, renderer-effects, renderer-compositor to use shared primitives. No API changes, no regression. |
 | Effects Engine | ✅ Production Hardening Phase 1+2 | TASK-026/026.1 | Pure Rust — 13 source modules, 336 unit tests + 8 doc tests. Centralized architecture compliance tests (14), determinism/stress/boundary/regression tests (87 new), color overlay bug fix, shared test helpers. |
-| Subtitle Engine | ⬜️ Pending | TASK-027 | Pure Rust |
+| Subtitle Engine | ✅ M1 Complete | TASK-027 | Pure Rust — SubtitleError, SubtitleValidator, expect/unwrap removal, dependency cleanup, 113 tests |
 
 ## Phase 4: Media Backend (Sprints 7–8)
 
