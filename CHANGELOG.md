@@ -67,6 +67,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.52.0] — 2026-07-29
+
+### Added — Ponytail Lazy Senior Dev Mode for OpenCode Agents
+
+**Integrated [Ponytail](https://github.com/DietrichGebert/ponytail) v4.8.4 — the YAGNI/minimalist coding ladder for AI agents. Reduces code volume by ~54%, tokens by ~22%, cost by ~20%, latency by ~27% (measured on agentic benchmarks).**
+
+- **`AGENTS.md`** at project root — OpenCode auto-loads this as always-on context. Contains the 7-rung Ponytail ladder:
+  1. Does this need to exist? (YAGNI)
+  2. Already in this codebase? Reuse.
+  3. Stdlib does it? Use it.
+  4. Native platform feature? Use it.
+  5. Installed dependency? Use it.
+  6. One line? Make it one line.
+  7. Minimum code that works.
+  Rules for bug fixes (root cause, not symptom), no abstractions without request, no new deps, deletion over addition, `ponytail:` comment convention for deliberate simplifications.
+- **`opencode.json`** — registers the ponytail plugin for full feature support (mode switching, commands, subagent injection).
+- **npm package** `@dietrichgebert/ponytail@4.8.4` installed in `.opencode/node_modules`.
+- **Relationship documented**: Ponytail ladder refines DocShort's existing engineering rules — rung 1 catches scope creep, rungs 3-6 enforce reuse before building, rung 7 produces focused functions naturally.
+
+### Added — TASK-030 Post-Release Documentation Synchronization
+
+- **ADR-005** — ffprobe probing consolidation proposal (duplicated `probe_file()` across exporter/encoder → TASK-032 recommended).
+- **MODULES.md §18** — synchronized with actual exporter API.
+- **docs/ARCHITECTURE.md §5** — synchronized with timeout enforcement, Drop safety, full API list.
+- **renderer/README.md** — removed all `(stub)` labels, milestones through TASK-030.
+- **renderer-encoder/README.md** — multi-codec/multi-container documentation.
+
+### Fixed
+
+- **`.gitignore` corruption** — file had UTF-16-LE data appended to UTF-8 content, causing `*` null-byte pattern to incorrectly match all files. Repaired by stripping null-byte corruption and preserving intended encoder artifact rules.
+
+---
+
 ## [0.51.0] — 2026-07-28
 
 ### Added — TASK-030 M5 — Export Production Hardening

@@ -3851,4 +3851,43 @@ TASK-030 M5 — Export Production Hardening — PENDING.
 
 TASK-030 — COMPLETE.
 
-Ready for next roadmap task (TASK-019 Script Generator or TASK-031).
+---
+
+## Session 45 — 2026-07-29 — TASK-030 Post-Release Audit + Ponytail Integration
+
+**Objective:** Finalize TASK-030 with post-release audit, documentation sync, and integrate Ponytail lazy-senior-dev mode into OpenCode.
+
+### Completed
+
+- **TASK-030 Final Release Audit** — All 10 dimensions PASS (AC coverage, test pass rates, quality gates, docs, edge cases, error handling, perf/benchmarks, security, arch compliance, code quality). Zero blocking issues. **READY FOR RELEASE**.
+- **ADR-005** created at `docs/adr/ADR-005-ffprobe-probe-consolidation.md` — proposes consolidating duplicated `probe_file()` in `renderer-exporter/src/verify.rs` into canonical `renderer-encoder/src/ffmpeg.rs`.
+- **MODULES.md §18** synchronized with actual exporter API (`ExportConfig.timeout_seconds`, `ExportConfig::with_encoder()`, `Exporter` Drop safety, `frames_written()`, `audio_bytes_written()`, `ExportReport.video_bitrate`/`.audio_bitrate`/`.memory_peak_bytes`, `ExportState.Verified`/`.Error`, `IndexMap` staging, `OutputInfo` struct).
+- **docs/ARCHITECTURE.md §5** synchronized (timeout enforcement, Drop safety, non-fatal verification, `with_encoder()`, full public API list, `once_cell`/`indexmap` deps).
+- **renderer/README.md** updated — removed stale `(stub)` labels, milestones table covers TASK-024 through TASK-030.
+- **renderer-encoder/README.md** updated — modules include `codec`, `container`, `config`, `validation`; codecs H.264/H.265/VP9/AV1.
+- **.gitignore corruption fixed** — file had UTF-16 data appended causing `*` pattern to match everything. Repaired by stripping null-byte corruption and preserving intended rules.
+- **Ponytail integrated** — lazy senior dev mode for OpenCode agents:
+  - `AGENTS.md` at project root with 7-rung YAGNI ladder
+  - `opencode.json` at project root with plugin reference to `@dietrichgebert/ponytail` v4.8.4
+  - npm package installed in `.opencode/node_modules`
+  - Relationship to DocShort principles documented inline in AGENTS.md
+- **All commits pushed** — M5 implementation (28 files, +5758/-484) + post-release docs (10 files, +1846/-165) + ponytail integration (4 files).
+
+### Files Created
+- `AGENTS.md` — Ponytail ruleset with DocShort context mapping
+- `opencode.json` — OpenCode plugin config referencing ponytail.mjs
+- `docs/adr/ADR-005-ffprobe-probe-consolidation.md` — ffprobe consolidation proposal
+- `docs/ARCHITECTURE.md` — new tracked file with synchronized §5
+
+### Files Modified
+- `docs/history/SESSION_LOG.md` — Session 45 entry
+- `.gitignore` — fixed UTF-16 corruption at end of file
+- `MODULES.md` §18 — exporter API sync
+- `docs/adr/README.md` — ADR-005 index entry
+- `renderer/README.md`, `renderer-encoder/README.md` — stale content updated
+- `CHANGELOG.md`, `CURRENT_STATE.md`, `ROADMAP_STATUS.md` — v0.51.0 bump
+
+### Next Task
+
+Ready for TASK-019 (Script Generator) or TASK-031 (next roadmap item). ADR-005 recommends TASK-032 for ffprobe consolidation (low priority, ~1-2 hours).
+
