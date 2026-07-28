@@ -1,7 +1,11 @@
 //! Audio encoding via external FFmpeg subprocess.
 //!
-//! Encodes raw PCM audio (f32le, stereo, 44100 Hz) into AAC format
-//! by piping audio data to FFmpeg's stdin.
+//! Encodes raw PCM audio (f32le) into compressed audio (AAC or Opus)
+//! by piping audio data to FFmpeg's stdin. The codec used depends on
+//! the [`AudioConfig::codec`] setting.
+//!
+//! All FFmpeg subprocess creation goes through [`crate::ffmpeg::ffmpeg_command`],
+//! which uses the process-wide cached FFmpeg binary path.
 
 use std::io::Write;
 use std::path::Path;
@@ -9,11 +13,17 @@ use std::path::Path;
 use renderer_core::error::RenderError;
 use tracing::{debug, info};
 
+use crate::codec::AudioCodec;
 use crate::ffmpeg;
 
 /// Configuration for audio encoding.
+///
+/// The `codec` field determines which FFmpeg encoder is used and how
+/// other parameters (bitrate, extra flags) are interpreted.
 #[derive(Debug, Clone)]
 pub struct AudioConfig {
+    /// Audio codec to use for encoding.
+    pub codec: AudioCodec,
     /// Sample rate in Hz.
     pub sample_rate: u32,
     /// Number of audio channels.
@@ -24,15 +34,17 @@ pub struct AudioConfig {
 
 impl Default for AudioConfig {
     fn default() -> Self {
+        let codec = AudioCodec::AAC;
         Self {
+            codec,
             sample_rate: 44100,
             channels: 2,
-            bitrate: 192_000,
+            bitrate: codec.default_bitrate(),
         }
     }
 }
 
-/// Encoder for raw PCM audio to AAC.
+/// Encoder for raw PCM audio to compressed audio.
 ///
 /// Spawns an FFmpeg subprocess and pipes raw f32le PCM data to its stdin.
 ///
@@ -40,9 +52,13 @@ impl Default for AudioConfig {
 ///
 /// ```no_run
 /// use renderer_encoder::audio_enc::{AudioEncoder, AudioConfig};
+/// use renderer_encoder::codec::AudioCodec;
 ///
-/// let config = AudioConfig::default();
-/// let mut encoder = AudioEncoder::new(&config, "output.aac")?;
+/// let config = AudioConfig {
+///     codec: AudioCodec::Opus,
+///     ..AudioConfig::default()
+/// };
+/// let mut encoder = AudioEncoder::new(&config, "output.ogg")?;
 /// // encoder.write_audio(&pcm_bytes)?;
 /// encoder.finish()?;
 /// # Ok::<(), renderer_core::error::RenderError>(())
@@ -57,14 +73,20 @@ pub struct AudioEncoder {
 impl AudioEncoder {
     /// Creates a new `AudioEncoder` that writes to the specified output path.
     ///
-    /// Spawns an FFmpeg subprocess configured for AAC encoding with the
-    /// given sample rate, channel count, and bitrate.
+    /// Spawns an FFmpeg subprocess configured for the codec specified in
+    /// `config`, with the given sample rate, channel count, and bitrate.
+    ///
+    /// # Codec-Specific Flags
+    ///
+    /// - **AAC**: `-c:a aac -b:a {bitrate}k`
+    /// - **Opus**: `-c:a libopus -b:a {bitrate}k -vbr on`
     ///
     /// # Errors
     ///
     /// Returns `RenderError::Ffmpeg` if FFmpeg cannot be found or spawned.
     pub fn new(config: &AudioConfig, output_path: &str) -> Result<Self, RenderError> {
         debug!(
+            codec = %config.codec,
             sample_rate = config.sample_rate,
             channels = config.channels,
             bitrate = config.bitrate,
@@ -82,11 +104,17 @@ impl AudioEncoder {
             "-i",
             "pipe:0",
             "-c:a",
-            "aac",
+            config.codec.ffmpeg_encoder(),
             "-b:a",
             &format!("{}k", config.bitrate / 1000),
-            output_path,
         ]);
+
+        // Codec-specific extra flags
+        for flag in config.codec.extra_flags() {
+            cmd.arg(flag);
+        }
+
+        cmd.arg(output_path);
 
         let child = cmd.spawn().map_err(|e| RenderError::Ffmpeg {
             message: format!("Failed to spawn FFmpeg for audio encoding: {e}"),
@@ -95,6 +123,7 @@ impl AudioEncoder {
         })?;
 
         info!(
+            codec = %config.codec,
             output_path,
             sample_rate = config.sample_rate,
             channels = config.channels,
@@ -200,7 +229,7 @@ impl AudioEncoder {
     }
 }
 
-/// Encodes raw PCM audio to an AAC file in a single call.
+/// Encodes raw PCM audio to a compressed audio file in a single call.
 ///
 /// # Errors
 ///
@@ -227,19 +256,28 @@ mod tests {
     #[test]
     fn default_audio_config() {
         let config = AudioConfig::default();
+        assert_eq!(config.codec, AudioCodec::AAC);
         assert_eq!(config.sample_rate, 44100);
         assert_eq!(config.channels, 2);
         assert_eq!(config.bitrate, 192_000);
     }
 
     #[test]
+    fn audio_config_opus() {
+        let codec = AudioCodec::Opus;
+        assert_eq!(codec.default_bitrate(), 128_000);
+    }
+
+    #[test]
     fn audio_config_clone() {
         let config = AudioConfig {
+            codec: AudioCodec::Opus,
             sample_rate: 48000,
             channels: 1,
             bitrate: 128_000,
         };
         let cloned = config.clone();
+        assert_eq!(cloned.codec, AudioCodec::Opus);
         assert_eq!(cloned.sample_rate, 48000);
         assert_eq!(cloned.channels, 1);
         assert_eq!(cloned.bitrate, 128_000);
@@ -248,10 +286,8 @@ mod tests {
     #[test]
     fn write_audio_alignment_check() {
         let config = AudioConfig::default();
-        // Stereo f32le: each frame is 2 channels * 4 bytes = 8 bytes
         let frame_size = config.channels as usize * 4;
         assert_eq!(frame_size, 8);
-        // Misaligned data
         let misaligned = [0u8; 13];
         assert_ne!(misaligned.len() % frame_size, 0);
     }
@@ -286,14 +322,12 @@ mod tests {
         }
     }
 
+    // --- Architecture compliance ---
+
     #[test]
     fn no_unsafe_in_production_code() {
         let source = include_str!("audio_enc.rs");
-        let prod: String = source
-            .lines()
-            .take_while(|l| !l.trim().starts_with("#[cfg(test)]"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let prod = production_code(source);
         assert!(
             !prod.contains("unsafe "),
             "audio_enc.rs must not contain unsafe in production code"
@@ -303,40 +337,78 @@ mod tests {
     #[test]
     fn no_unwrap_in_production_code() {
         let source = include_str!("audio_enc.rs");
-        for (i, line) in source.lines().enumerate() {
-            if line.trim().starts_with("#[cfg(test)]") {
-                break;
-            }
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with("///") {
-                continue;
-            }
-            assert!(
-                !trimmed.contains(".unwrap()"),
-                "audio_enc.rs line {}: unwrap() in production code: {}",
-                i + 1,
-                trimmed
-            );
-        }
+        let prod = production_code(source);
+        assert!(
+            !prod.contains(".unwrap()"),
+            "audio_enc.rs must not contain unwrap() in production code"
+        );
+    }
+
+    #[test]
+    fn no_expect_in_production_code() {
+        let source = include_str!("audio_enc.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains(".expect("),
+            "audio_enc.rs must not contain expect() in production code"
+        );
     }
 
     #[test]
     fn no_println_in_production_code() {
         let source = include_str!("audio_enc.rs");
-        for (i, line) in source.lines().enumerate() {
-            if line.trim().starts_with("#[cfg(test)]") {
-                break;
-            }
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with("///") {
-                continue;
-            }
-            assert!(
-                !trimmed.contains("println!"),
-                "audio_enc.rs line {}: println! in production code: {}",
-                i + 1,
-                trimmed
-            );
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("println!"),
+            "audio_enc.rs must not contain println! in production code"
+        );
+    }
+
+    #[test]
+    fn no_dbg_in_production_code() {
+        let source = include_str!("audio_enc.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("dbg!"),
+            "audio_enc.rs must not contain dbg! in production code"
+        );
+    }
+
+    #[test]
+    fn no_eprintln_in_production_code() {
+        let source = include_str!("audio_enc.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("eprintln!"),
+            "audio_enc.rs must not contain eprintln! in production code"
+        );
+    }
+
+    #[test]
+    fn no_todo_in_production_code() {
+        let source = include_str!("audio_enc.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("todo!"),
+            "audio_enc.rs must not contain todo! in production code"
+        );
+    }
+
+    #[test]
+    fn no_fixme_in_production_code() {
+        let source = include_str!("audio_enc.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("FIXME"),
+            "audio_enc.rs must not contain FIXME in production code"
+        );
+    }
+
+    /// Helper: extract production code (before #[cfg(test)]).
+    fn production_code(source: &str) -> &str {
+        match source.find("#[cfg(test)]") {
+            Some(idx) => &source[..idx],
+            None => source,
         }
     }
 }

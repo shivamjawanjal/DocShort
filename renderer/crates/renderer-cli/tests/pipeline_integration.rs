@@ -872,7 +872,6 @@ fn golden_success_result_json() {
         duration_seconds: 12.5,
         total_frames: 300,
         metadata: Some(serde_json::json!({
-            "milestone": "M2.5",
             "schema": "1.0",
             "scenes": 3,
             "segments": 8,

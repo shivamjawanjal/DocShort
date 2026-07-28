@@ -76,6 +76,9 @@ pub enum RenderError {
         exit_code: Option<i32>,
     },
 
+    /// Timeout error (operation exceeded configured duration).
+    Timeout { message: String, stage: String },
+
     /// Internal error (unexpected condition, bug).
     Internal { message: String, stage: String },
 }
@@ -91,6 +94,7 @@ impl fmt::Display for RenderError {
             Self::Io { message, .. } => write!(f, "IO error: {message}"),
             Self::Ipc { message, .. } => write!(f, "IPC error: {message}"),
             Self::Ffmpeg { message, .. } => write!(f, "FFmpeg error: {message}"),
+            Self::Timeout { message, .. } => write!(f, "Timeout error: {message}"),
             Self::Internal { message, .. } => write!(f, "Internal error: {message}"),
         }
     }
@@ -130,6 +134,7 @@ impl RenderError {
             | Self::Io { stage, .. }
             | Self::Ipc { stage, .. }
             | Self::Ffmpeg { stage, .. }
+            | Self::Timeout { stage, .. }
             | Self::Internal { stage, .. } => stage,
         }
     }
@@ -164,6 +169,7 @@ impl RenderError {
             Self::Io { .. } => "io",
             Self::Ipc { .. } => "ipc",
             Self::Ffmpeg { .. } => "ffmpeg",
+            Self::Timeout { .. } => "timeout",
             Self::Internal { .. } => "internal",
         }
     }
@@ -301,6 +307,20 @@ mod tests {
             exit_code: None,
         };
         assert_eq!(err.exit_code(), None);
+    }
+
+    #[test]
+    fn timeout_error_construction() {
+        let err = RenderError::Timeout {
+            message: "export exceeded 300s".into(),
+            stage: "export_finalize".into(),
+        };
+        assert_eq!(err.stage(), "export_finalize");
+        assert_eq!(err.path(), None);
+        assert_eq!(err.variant_name(), "timeout");
+        assert_eq!(err.exit_code(), None);
+        assert_eq!(err.process_exit_code(), 1);
+        assert_eq!(err.to_string(), "Timeout error: export exceeded 300s");
     }
 
     #[test]

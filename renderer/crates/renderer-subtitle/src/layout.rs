@@ -4,9 +4,11 @@
 //! positions them within the frame, and determines the background
 //! pill rectangle for semi-transparent backgrounds.
 
+use std::collections::HashMap;
+
 use renderer_core::project::CaptionStyle;
 
-use crate::font::{font_size_to_px, line_height, measure_text_width, CachedFont};
+use crate::font::{font_size_to_px, line_height, measure_text_width_with_font, CachedFont};
 
 /// Resolved caption style with all defaults applied.
 #[derive(Debug, Clone)]
@@ -171,7 +173,7 @@ pub fn layout_caption(
     frame_height: u32,
     word_spacing: f32,
 ) -> Result<CaptionLayout, renderer_core::error::RenderError> {
-    let font_data = cached_font.data();
+    let font = cached_font.as_font_ref()?;
     let font_size = cached_font.font_size_px();
     let lh = line_height(
         cached_font.ascent(),
@@ -182,22 +184,17 @@ pub fn layout_caption(
     let margin = style.margin_sides as f32;
     let max_text_width = frame_width as f32 - 2.0 * margin;
 
-    let lines = break_into_lines(
-        words,
-        font_data,
-        font_size,
-        lh,
-        max_text_width,
-        word_spacing,
-    )?;
+    let lines = break_into_lines(words, &font, font_size, lh, max_text_width, word_spacing)?;
 
     let positioned_lines = position_lines(
         &lines,
-        cached_font,
+        &font,
         style,
         frame_width,
         frame_height,
         word_spacing,
+        font_size,
+        lh,
     )?;
 
     let pill = compute_pill(&positioned_lines, style, frame_width);
@@ -211,7 +208,7 @@ pub fn layout_caption(
 
 fn break_into_lines(
     words: &[String],
-    font_data: &[u8],
+    font: &ab_glyph::FontRef<'_>,
     font_size: f32,
     _line_height: f32,
     max_width: f32,
@@ -222,7 +219,7 @@ fn break_into_lines(
     let mut current_width: f32 = 0.0;
 
     for word in words {
-        let word_width = measure_text_width(font_data, word, font_size)?;
+        let word_width = measure_text_width_with_font(font, word, font_size);
         let total_width = if current_line.is_empty() {
             word_width
         } else {
@@ -248,24 +245,18 @@ fn break_into_lines(
 
 fn position_lines(
     lines: &[Vec<String>],
-    cached_font: &CachedFont,
+    font: &ab_glyph::FontRef<'_>,
     style: &ResolvedStyle,
     _frame_width: u32,
     frame_height: u32,
     word_spacing: f32,
+    font_size: f32,
+    line_height: f32,
 ) -> Result<Vec<LayoutLine>, crate::error::SubtitleError> {
-    let font_data = cached_font.data();
-    let font_size = cached_font.font_size_px();
-    let lh = line_height(
-        cached_font.ascent(),
-        cached_font.descent(),
-        cached_font.line_gap(),
-    );
-
     let margin_bottom = style.margin_bottom as f32;
     let margin_sides = style.margin_sides as f32;
 
-    let total_text_height = lines.len() as f32 * lh;
+    let total_text_height = lines.len() as f32 * line_height;
 
     let start_y = match style.position {
         CaptionPosition::Bottom => frame_height as f32 - margin_bottom - total_text_height,
@@ -280,18 +271,14 @@ fn position_lines(
         let mut x_cursor = margin_sides;
 
         for word in line_words {
-            let word_width = measure_text_width(font_data, word, font_size).map_err(|_| {
-                crate::error::SubtitleError::Layout {
-                    message: format!("failed to measure word '{word}'"),
-                }
-            })?;
+            let word_width = measure_text_width_with_font(font, word, font_size);
 
             positioned_words.push(PositionedWord {
                 word: word.clone(),
                 x: x_cursor,
                 y: y_cursor,
                 width: word_width,
-                height: lh,
+                height: line_height,
                 line_index: result.len(),
             });
 
@@ -301,10 +288,10 @@ fn position_lines(
         result.push(LayoutLine {
             words: positioned_words,
             y: y_cursor,
-            height: lh,
+            height: line_height,
         });
 
-        y_cursor += lh;
+        y_cursor += line_height;
     }
 
     Ok(result)
@@ -353,6 +340,235 @@ fn compute_pill(
 /// Returns an empty vec if the text is empty or whitespace-only.
 pub fn split_words(text: &str) -> Vec<String> {
     text.split_whitespace().map(String::from).collect()
+}
+
+/// Deterministic key for layout caching.
+///
+/// Captures all inputs that affect the layout result. Two identical
+/// keys always produce identical layouts.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct LayoutCacheKey {
+    /// FNV-1a hash of the word list.
+    words_hash: u64,
+    /// Font size in pixels as bits (for exact f32 comparison).
+    font_size_bits: u32,
+    /// Frame width in pixels.
+    frame_width: u32,
+    /// Frame height in pixels.
+    frame_height: u32,
+    /// Position variant as u8 (0 = Bottom, 1 = Top).
+    position: u8,
+    /// Bottom margin in pixels.
+    margin_bottom: u32,
+    /// Side margins in pixels.
+    margin_sides: u32,
+    /// Word spacing in pixels as bits (for exact f32 comparison).
+    word_spacing_bits: u32,
+}
+
+impl LayoutCacheKey {
+    /// Computes a deterministic cache key from layout inputs.
+    fn compute(
+        words: &[String],
+        font_size_px: f32,
+        frame_width: u32,
+        frame_height: u32,
+        position: CaptionPosition,
+        margin_bottom: u32,
+        margin_sides: u32,
+        word_spacing: f32,
+    ) -> Self {
+        LayoutCacheKey {
+            words_hash: Self::hash_words(words),
+            font_size_bits: font_size_px.to_bits(),
+            frame_width,
+            frame_height,
+            position: match position {
+                CaptionPosition::Bottom => 0,
+                CaptionPosition::Top => 1,
+            },
+            margin_bottom,
+            margin_sides,
+            word_spacing_bits: word_spacing.to_bits(),
+        }
+    }
+
+    /// Computes a deterministic FNV-1a hash of a word list.
+    fn hash_words(words: &[String]) -> u64 {
+        let mut hash: u64 = 0xcbf29ce484222325; // FNV offset basis
+        for word in words {
+            for byte in word.as_bytes() {
+                hash ^= *byte as u64;
+                hash = hash.wrapping_mul(0x100000001b3); // FNV prime
+            }
+            hash ^= 0xff; // word separator
+            hash = hash.wrapping_mul(0x100000001b3);
+        }
+        hash
+    }
+}
+
+/// A cache of layout results, keyed by deterministic layout inputs.
+///
+/// Avoids recomputing line breaking and word positioning when the same
+/// caption is rendered with identical parameters. The cache stores
+/// complete [`CaptionLayout`] results.
+///
+/// # Thread Safety
+///
+/// `LayoutCache` is not thread-safe. Each thread should maintain
+/// its own cache instance.
+///
+/// # Usage
+///
+/// ```rust
+/// use renderer_subtitle::layout::LayoutCache;
+///
+/// let mut cache = LayoutCache::new();
+/// assert!(cache.is_empty());
+///
+/// // Manual clear when switching contexts
+/// cache.clear();
+/// assert!(cache.is_empty());
+/// ```
+#[derive(Debug)]
+pub struct LayoutCache {
+    entries: HashMap<LayoutCacheKey, CaptionLayout>,
+}
+
+impl LayoutCache {
+    /// Creates a new empty layout cache with default capacity.
+    pub fn new() -> Self {
+        Self {
+            entries: HashMap::with_capacity(64),
+        }
+    }
+
+    /// Creates a new layout cache with the specified capacity.
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self {
+            entries: HashMap::with_capacity(capacity),
+        }
+    }
+
+    /// Returns `true` if the cache contains no entries.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Returns the number of cached layout entries.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Looks up a cached layout result.
+    pub(crate) fn get(&self, key: &LayoutCacheKey) -> Option<&CaptionLayout> {
+        self.entries.get(key)
+    }
+
+    /// Inserts a layout result into the cache.
+    pub(crate) fn insert(&mut self, key: LayoutCacheKey, layout: CaptionLayout) {
+        self.entries.insert(key, layout);
+    }
+
+    /// Removes all cached entries.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// Computes a cache key from layout inputs without storing anything.
+    ///
+    /// Useful for checking cache hit before computing layout. Primarily
+    /// used in tests to verify cache key consistency.
+    #[allow(dead_code)]
+    pub(crate) fn compute_key(
+        words: &[String],
+        cached_font: &CachedFont,
+        style: &ResolvedStyle,
+        frame_width: u32,
+        frame_height: u32,
+        word_spacing: f32,
+    ) -> LayoutCacheKey {
+        LayoutCacheKey::compute(
+            words,
+            cached_font.font_size_px(),
+            frame_width,
+            frame_height,
+            style.position,
+            style.margin_bottom,
+            style.margin_sides,
+            word_spacing,
+        )
+    }
+}
+
+impl Default for LayoutCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Lays out caption words into lines, using a cache if provided.
+///
+/// This is the cached version of [`layout_caption`]. When a [`LayoutCache`]
+/// is provided, the function checks for a cached result before computing.
+/// On cache miss, the result is stored for future lookups.
+///
+/// # Arguments
+///
+/// * `words` - The words to layout.
+/// * `cached_font` - Font with metrics for measuring.
+/// * `style` - Resolved caption style.
+/// * `frame_width` - Width of the output frame in pixels.
+/// * `frame_height` - Height of the output frame in pixels.
+/// * `word_spacing` - Additional space between words in pixels.
+/// * `layout_cache` - Optional mutable reference to a layout cache.
+pub fn layout_caption_cached(
+    words: &[String],
+    cached_font: &CachedFont,
+    style: &ResolvedStyle,
+    frame_width: u32,
+    frame_height: u32,
+    word_spacing: f32,
+    layout_cache: Option<&mut LayoutCache>,
+) -> Result<CaptionLayout, renderer_core::error::RenderError> {
+    // Check cache first
+    let cache_key = if layout_cache.is_some() {
+        Some(LayoutCacheKey::compute(
+            words,
+            cached_font.font_size_px(),
+            frame_width,
+            frame_height,
+            style.position,
+            style.margin_bottom,
+            style.margin_sides,
+            word_spacing,
+        ))
+    } else {
+        None
+    };
+
+    if let (Some(key), Some(cache)) = (&cache_key, layout_cache.as_ref()) {
+        if let Some(cached) = cache.get(key) {
+            return Ok(cached.clone());
+        }
+    }
+
+    let result = layout_caption(
+        words,
+        cached_font,
+        style,
+        frame_width,
+        frame_height,
+        word_spacing,
+    )?;
+
+    // Store in cache
+    if let (Some(key), Some(cache)) = (cache_key, layout_cache) {
+        cache.insert(key, result.clone());
+    }
+
+    Ok(result)
 }
 
 #[cfg(test)]
@@ -629,5 +845,547 @@ mod tests {
             body.contains("word_spacing,") && body.matches("word_spacing").count() >= 2,
             "layout_caption must pass the same word_spacing to both break_into_lines and position_lines"
         );
+    }
+
+    // ------------------------------------------------------------------
+    // Font parsing optimization tests
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn layout_caption_parses_font_once() {
+        // Verify that layout_caption parses the font exactly once via as_font_ref().
+        // This ensures the parse-once optimization is in place.
+        let source = include_str!("layout.rs");
+        let in_layout = source
+            .split("pub fn layout_caption(")
+            .nth(1)
+            .expect("layout_caption function exists");
+        let body: String = in_layout
+            .lines()
+            .take_while(|l| !l.trim().starts_with("pub fn ") && !l.trim().starts_with("fn "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            body.contains("cached_font.as_font_ref()?"),
+            "layout_caption must parse font once via cached_font.as_font_ref()?"
+        );
+    }
+
+    #[test]
+    fn break_into_lines_uses_font_ref() {
+        // Verify that break_into_lines accepts FontRef instead of font_data bytes.
+        let source = include_str!("layout.rs");
+        let in_break = source
+            .split("fn break_into_lines(")
+            .nth(1)
+            .expect("break_into_lines function exists");
+        let first_5_lines: String = in_break.lines().take(5).collect::<Vec<_>>().join("\n");
+        assert!(
+            first_5_lines.contains("FontRef"),
+            "break_into_lines must accept FontRef instead of font_data bytes"
+        );
+        assert!(
+            !first_5_lines.contains("font_data: &[u8]"),
+            "break_into_lines must not accept font_data: &[u8]"
+        );
+    }
+
+    #[test]
+    fn position_lines_uses_font_ref() {
+        // Verify that position_lines accepts FontRef instead of CachedFont.
+        let source = include_str!("layout.rs");
+        let in_position = source
+            .split("fn position_lines(")
+            .nth(1)
+            .expect("position_lines function exists");
+        let first_5_lines: String = in_position.lines().take(5).collect::<Vec<_>>().join("\n");
+        assert!(
+            first_5_lines.contains("FontRef"),
+            "position_lines must accept FontRef instead of CachedFont"
+        );
+        assert!(
+            !first_5_lines.contains("cached_font: &CachedFont"),
+            "position_lines must not accept cached_font: &CachedFont"
+        );
+    }
+
+    #[test]
+    fn no_font_ref_try_from_slice_in_layout_loop() {
+        // Verify that FontRef::try_from_slice is not called inside
+        // break_into_lines or position_lines (which would indicate repeated parsing).
+        let source = include_str!("layout.rs");
+
+        // Check break_into_lines
+        let in_break = source
+            .split("fn break_into_lines(")
+            .nth(1)
+            .expect("break_into_lines function exists");
+        let break_body: String = in_break
+            .lines()
+            .take_while(|l| !l.trim().starts_with("fn ") && !l.trim().starts_with("pub fn "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !break_body.contains("try_from_slice"),
+            "break_into_lines must not call FontRef::try_from_slice (no repeated parsing)"
+        );
+
+        // Check position_lines
+        let in_position = source
+            .split("fn position_lines(")
+            .nth(1)
+            .expect("position_lines function exists");
+        let position_body: String = in_position
+            .lines()
+            .take_while(|l| !l.trim().starts_with("fn ") && !l.trim().starts_with("pub fn "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !position_body.contains("try_from_slice"),
+            "position_lines must not call FontRef::try_from_slice (no repeated parsing)"
+        );
+    }
+
+    #[test]
+    fn uses_measure_text_width_with_font_in_layout_loop() {
+        // Verify that measure_text_width_with_font (not measure_text_width) is used
+        // in break_into_lines and position_lines.
+        let source = include_str!("layout.rs");
+
+        // Check break_into_lines
+        let in_break = source
+            .split("fn break_into_lines(")
+            .nth(1)
+            .expect("break_into_lines function exists");
+        let break_body: String = in_break
+            .lines()
+            .take_while(|l| !l.trim().starts_with("fn ") && !l.trim().starts_with("pub fn "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            break_body.contains("measure_text_width_with_font"),
+            "break_into_lines must use measure_text_width_with_font"
+        );
+        assert!(
+            !break_body.contains("measure_text_width(font_data,"),
+            "break_into_lines must not use measure_text_width(font_data, ...) (old API)"
+        );
+
+        // Check position_lines
+        let in_position = source
+            .split("fn position_lines(")
+            .nth(1)
+            .expect("position_lines function exists");
+        let position_body: String = in_position
+            .lines()
+            .take_while(|l| !l.trim().starts_with("fn ") && !l.trim().starts_with("pub fn "))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            position_body.contains("measure_text_width_with_font"),
+            "position_lines must use measure_text_width_with_font"
+        );
+    }
+
+    // ------------------------------------------------------------------
+    // LayoutCache tests
+    // ------------------------------------------------------------------
+
+    #[test]
+    fn layout_cache_new_is_empty() {
+        let cache = LayoutCache::new();
+        assert!(cache.is_empty());
+        assert_eq!(cache.len(), 0);
+    }
+
+    #[test]
+    fn layout_cache_with_capacity() {
+        let cache = LayoutCache::with_capacity(128);
+        assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn layout_cache_default_is_empty() {
+        let cache = LayoutCache::default();
+        assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn layout_cache_clear() {
+        let mut cache = LayoutCache::new();
+        cache.clear();
+        assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn layout_cache_key_deterministic() {
+        let words = vec!["Hello".into(), "world".into()];
+        let key1 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        let key2 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        assert_eq!(key1, key2);
+    }
+
+    #[test]
+    fn layout_cache_key_different_words() {
+        let words1 = vec!["Hello".into(), "world".into()];
+        let words2 = vec!["Hello".into(), "rust".into()];
+        let key1 = LayoutCacheKey::compute(
+            &words1,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        let key2 = LayoutCacheKey::compute(
+            &words2,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        assert_ne!(key1, key2);
+    }
+
+    #[test]
+    fn layout_cache_key_different_frame_size() {
+        let words = vec!["Hello".into()];
+        let key1 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        let key2 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1280,
+            720,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        assert_ne!(key1, key2);
+    }
+
+    #[test]
+    fn layout_cache_key_different_position() {
+        let words = vec!["Hello".into()];
+        let key1 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        let key2 =
+            LayoutCacheKey::compute(&words, 32.0, 1920, 1080, CaptionPosition::Top, 40, 40, 9.6);
+        assert_ne!(key1, key2);
+    }
+
+    #[test]
+    fn layout_cache_key_different_font_size() {
+        let words = vec!["Hello".into()];
+        let key1 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        let key2 = LayoutCacheKey::compute(
+            &words,
+            48.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        assert_ne!(key1, key2);
+    }
+
+    #[test]
+    fn layout_cache_key_different_margins() {
+        let words = vec!["Hello".into()];
+        let key1 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        let key2 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            60,
+            40,
+            9.6,
+        );
+        assert_ne!(key1, key2);
+    }
+
+    #[test]
+    fn layout_cache_key_different_spacing() {
+        let words = vec!["Hello".into()];
+        let key1 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+        let key2 = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            12.0,
+        );
+        assert_ne!(key1, key2);
+    }
+
+    #[test]
+    fn layout_cache_hash_words_deterministic() {
+        let words = vec!["Hello".into(), "world".into()];
+        let h1 = LayoutCacheKey::hash_words(&words);
+        let h2 = LayoutCacheKey::hash_words(&words);
+        assert_eq!(h1, h2);
+    }
+
+    #[test]
+    fn layout_cache_hash_words_different_order() {
+        let words1 = vec!["Hello".into(), "world".into()];
+        let words2 = vec!["world".into(), "Hello".into()];
+        let h1 = LayoutCacheKey::hash_words(&words1);
+        let h2 = LayoutCacheKey::hash_words(&words2);
+        assert_ne!(h1, h2);
+    }
+
+    #[test]
+    fn layout_cache_hash_words_empty() {
+        let h1 = LayoutCacheKey::hash_words(&[]);
+        let h2 = LayoutCacheKey::hash_words(&[]);
+        assert_eq!(h1, h2);
+    }
+
+    #[test]
+    fn layout_cache_insert_and_get() {
+        let mut cache = LayoutCache::new();
+        let words = vec!["Hello".into()];
+        let key = LayoutCacheKey::compute(
+            &words,
+            32.0,
+            1920,
+            1080,
+            CaptionPosition::Bottom,
+            40,
+            40,
+            9.6,
+        );
+
+        let layout = CaptionLayout {
+            style: ResolvedStyle {
+                font_size_px: 32.0,
+                color: [255, 255, 255, 255],
+                highlight_color: [255, 215, 0, 255],
+                stroke_color: None,
+                stroke_width: 0,
+                position: CaptionPosition::Bottom,
+                margin_bottom: 40,
+                margin_sides: 40,
+                font_path: None,
+            },
+            lines: vec![],
+            pill: None,
+        };
+
+        cache.insert(key.clone(), layout.clone());
+        assert_eq!(cache.len(), 1);
+
+        let retrieved = cache.get(&key);
+        assert!(retrieved.is_some());
+        assert_eq!(retrieved.unwrap().lines.len(), 0);
+    }
+
+    #[test]
+    fn layout_cache_hit_returns_same_result() {
+        let font_data = include_bytes!("../../../benches/fonts/Roboto-Regular.ttf");
+        let cached_font =
+            crate::font::FontCache::load_font_bytes(font_data, 32.0, 72.0).expect("font loads");
+        let style = resolve_style(None, 72.0).expect("style resolves");
+
+        let mut cache = LayoutCache::new();
+        let words = vec!["Hello".into(), "world".into()];
+
+        let result1 = layout_caption_cached(
+            &words,
+            &cached_font,
+            &style,
+            1920,
+            1080,
+            9.6,
+            Some(&mut cache),
+        )
+        .expect("layout succeeds");
+        let result2 = layout_caption_cached(
+            &words,
+            &cached_font,
+            &style,
+            1920,
+            1080,
+            9.6,
+            Some(&mut cache),
+        )
+        .expect("layout succeeds");
+
+        assert_eq!(result1.lines.len(), result2.lines.len());
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn layout_cache_different_inputs_different_entries() {
+        let font_data = include_bytes!("../../../benches/fonts/Roboto-Regular.ttf");
+        let cached_font =
+            crate::font::FontCache::load_font_bytes(font_data, 32.0, 72.0).expect("font loads");
+        let style = resolve_style(None, 72.0).expect("style resolves");
+
+        let mut cache = LayoutCache::new();
+        let words1 = vec!["Hello".into()];
+        let words2 = vec!["Hello".into(), "world".into()];
+
+        layout_caption_cached(
+            &words1,
+            &cached_font,
+            &style,
+            1920,
+            1080,
+            9.6,
+            Some(&mut cache),
+        )
+        .expect("layout succeeds");
+        layout_caption_cached(
+            &words2,
+            &cached_font,
+            &style,
+            1920,
+            1080,
+            9.6,
+            Some(&mut cache),
+        )
+        .expect("layout succeeds");
+
+        assert_eq!(cache.len(), 2);
+    }
+
+    #[test]
+    fn layout_caption_cached_without_cache() {
+        let font_data = include_bytes!("../../../benches/fonts/Roboto-Regular.ttf");
+        let cached_font =
+            crate::font::FontCache::load_font_bytes(font_data, 32.0, 72.0).expect("font loads");
+        let style = resolve_style(None, 72.0).expect("style resolves");
+
+        let words = vec!["Hello".into(), "world".into()];
+        let result = layout_caption_cached(&words, &cached_font, &style, 1920, 1080, 9.6, None)
+            .expect("layout succeeds");
+
+        assert!(!result.lines.is_empty());
+    }
+
+    #[test]
+    fn layout_cache_compute_key_matches_insert_key() {
+        let font_data = include_bytes!("../../../benches/fonts/Roboto-Regular.ttf");
+        let cached_font =
+            crate::font::FontCache::load_font_bytes(font_data, 32.0, 72.0).expect("font loads");
+        let style = resolve_style(None, 72.0).expect("style resolves");
+
+        let mut cache = LayoutCache::new();
+        let words = vec!["Hello".into(), "world".into()];
+
+        layout_caption_cached(
+            &words,
+            &cached_font,
+            &style,
+            1920,
+            1080,
+            9.6,
+            Some(&mut cache),
+        )
+        .expect("layout succeeds");
+
+        let key = LayoutCache::compute_key(&words, &cached_font, &style, 1920, 1080, 9.6);
+        assert!(cache.get(&key).is_some());
+    }
+
+    #[test]
+    fn layout_cache_deterministic_across_calls() {
+        let font_data = include_bytes!("../../../benches/fonts/Roboto-Regular.ttf");
+        let cached_font =
+            crate::font::FontCache::load_font_bytes(font_data, 32.0, 72.0).expect("font loads");
+        let style = resolve_style(None, 72.0).expect("style resolves");
+
+        let words = vec!["The".into(), "quick".into(), "brown".into()];
+
+        let result1 =
+            layout_caption(&words, &cached_font, &style, 1920, 1080, 9.6).expect("layout succeeds");
+        let result2 =
+            layout_caption(&words, &cached_font, &style, 1920, 1080, 9.6).expect("layout succeeds");
+
+        assert_eq!(result1.lines.len(), result2.lines.len());
+        for (l1, l2) in result1.lines.iter().zip(result2.lines.iter()) {
+            assert_eq!(l1.words.len(), l2.words.len());
+            for (w1, w2) in l1.words.iter().zip(l2.words.iter()) {
+                assert_eq!(w1.word, w2.word);
+                assert!((w1.x - w2.x).abs() < f32::EPSILON);
+                assert!((w1.y - w2.y).abs() < f32::EPSILON);
+            }
+        }
     }
 }

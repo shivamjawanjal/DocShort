@@ -8,11 +8,19 @@ license.workspace = true
 
 [dependencies]
 renderer-core = { path = "../renderer-core" }
+renderer-encoder = { path = "../renderer-encoder" }
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 indexmap.workspace = true
 which.workspace = true
+once_cell.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "exporter_benchmarks"
+harness = false

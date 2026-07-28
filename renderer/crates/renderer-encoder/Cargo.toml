@@ -10,4 +10,9 @@ license.workspace = true
 renderer-core = { path = "../renderer-core" }
 tracing.workspace = true
 which.workspace = true
+once_cell.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
 tempfile.workspace = true

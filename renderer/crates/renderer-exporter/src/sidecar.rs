@@ -52,7 +52,7 @@ pub fn write_aitl_sidecar(output_path: &Path, aitl_path: &Path) -> Result<PathBu
 
     std::fs::copy(aitl_path, &sidecar_path).map_err(|e| RenderError::Io {
         message: format!("Failed to copy AITL sidecar: {e}"),
-        stage: "verify".into(),
+        stage: "export_sidecar".into(),
         path: Some(aitl_path.display().to_string()),
         source: Some(e),
     })?;
@@ -76,7 +76,7 @@ pub fn write_render_log(output_path: &Path, report: &RenderReport) -> Result<Pat
 
     std::fs::write(&sidecar_path, json).map_err(|e| RenderError::Io {
         message: format!("Failed to write render log: {e}"),
-        stage: "verify".into(),
+        stage: "export_sidecar".into(),
         path: Some(sidecar_path.display().to_string()),
         source: Some(e),
     })?;

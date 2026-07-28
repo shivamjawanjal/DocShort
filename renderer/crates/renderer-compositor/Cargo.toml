@@ -9,7 +9,15 @@ license.workspace = true
 [dependencies]
 renderer-core = { path = "../renderer-core" }
 renderer-motion = { path = "../renderer-motion" }
+renderer-subtitle = { path = "../renderer-subtitle" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "subtitle_compositor"
+harness = false

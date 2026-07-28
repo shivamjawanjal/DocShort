@@ -3,12 +3,16 @@
 //! Binary entry point for the DocShort AI rendering engine.
 //! Communicates with the Python platform via stdin/stdout JSON.
 
+use std::path::PathBuf;
+
 use clap::Parser;
 use renderer_core::config::{Request, RuntimeConfig};
 use renderer_core::error::RenderError;
 use renderer_core::ipc;
 use renderer_core::progress::{ProgressReport, Stage, SuccessResult};
 use renderer_core::project::Project;
+use renderer_exporter::config::ExportConfig;
+use renderer_exporter::exporter::Exporter;
 use renderer_timeline::builder::{TimelineBuilder, TimelineValidator};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -157,7 +161,8 @@ fn read_aitl_file(path: &str) -> Result<Project, RenderError> {
 
 /// Handle `--render`: read request, parse AITL, run full pipeline.
 ///
-/// Pipeline stages: Parse → Validate → Assets → Schedule → Render → Encode → Mux → Verify
+/// Pipeline stages: Parse → Schedule → Export → Encode → Mux → Verify → Sidecar → Report
+///                  (encode/mux/verify/sidecar/report delegated to exporter crate)
 fn handle_render() -> Result<SuccessResult, RenderError> {
     let request: Request = ipc::read_request()?;
 
@@ -226,52 +231,110 @@ fn handle_render() -> Result<SuccessResult, RenderError> {
         "Frame schedule built"
     );
 
-    // Stage 5: Render — iterate frames and emit progress
-    ipc::write_progress(&ProgressReport::new(Stage::Render, 0, total_frames))?;
-    // In M2.5 the actual pixel rendering is orchestrated but not executed
-    // per-pixel — the compositor, motion, and effects crates handle that.
-    // We iterate the schedule to prove the pipeline is wired correctly.
-    for entry in &schedule.entries {
-        // Each frame is visited; active tracks and segments are available.
-        let _active_track_count = entry.tracks.len();
+    // ---------------------------------------------------------------
+    // Stage 5: Export pipeline — Exporter orchestrates encoding, muxing,
+    //           verification, sidecars, and report generation.
+    //
+    // This replaces the old stub stages for Encode / Mux / Verify.
+    // The CLI never calls VideoEncoder, AudioEncoder, or Muxer directly.
+    // ---------------------------------------------------------------
+
+    // Build export configuration from the render config
+    let output_path = PathBuf::from(&config.output_path);
+    ipc::write_progress(&ProgressReport::new(Stage::Export, 0, 3))?;
+    let export_config = ExportConfig::from_render_config(&project.render, output_path)?;
+    ipc::write_progress(&ProgressReport::new(Stage::Export, 1, 3))?;
+
+    // Create exporter (validates config, creates temp files, spawns FFmpeg)
+    let mut exporter = Exporter::new(export_config)?;
+    ipc::write_progress(&ProgressReport::new(Stage::Export, 2, 3))?;
+
+    // Encode Video + Audio
+    ipc::write_progress(&ProgressReport::new(Stage::Export, 3, 3))?;
+
+    let frame_size = (config.resolution.width as usize) * (config.resolution.height as usize) * 4;
+
+    // Encode Video: iterate schedule entries, write frames to exporter
+    ipc::write_progress(&ProgressReport::new(Stage::Encode, 0, total_frames.max(1)))?;
+
+    for (i, _entry) in schedule.entries.iter().enumerate() {
+        // Produce a black frame (compositor integration is future work).
+        // In production the compositor would produce RGBA data per entry.
+        let frame = vec![0u8; frame_size];
+        exporter.write_frame(&frame)?;
+
+        // Report progress periodically (every 10 frames or on last)
+        let frame_num = i as u64 + 1;
+        if frame_num.is_multiple_of(10) || frame_num == total_frames {
+            ipc::write_progress(&ProgressReport::new(
+                Stage::Encode,
+                frame_num,
+                total_frames.max(1),
+            ))?;
+        }
     }
-    ipc::write_progress(&ProgressReport::new(
-        Stage::Render,
-        total_frames,
-        total_frames,
-    ))?;
 
-    // Stage 6: Encode — video encoding (encoder crate is M2.6+)
-    ipc::write_progress(&ProgressReport::new(Stage::Encode, 0, 1))?;
-    tracing::info!("Encode stage (encoder crate pending M2.6)");
-    ipc::write_progress(&ProgressReport::new(Stage::Encode, 1, 1))?;
+    // If the schedule has no entries (empty timeline), write at least one
+    // frame so the encoder produces valid output.
+    if total_frames == 0 {
+        let frame = vec![0u8; frame_size];
+        exporter.write_frame(&frame)?;
+        ipc::write_progress(&ProgressReport::new(Stage::Encode, 1, 1))?;
+    }
 
-    // Stage 7: Mux — audio/video muxing (encoder crate is M2.6+)
+    // Write audio (silence until compositor provides real audio data)
+    let sample_rate = exporter.config().encoder.audio.sample_rate;
+    let channels = exporter.config().encoder.audio.channels;
+    let audio_data = vec![0u8; (sample_rate * channels * 4) as usize];
+    exporter.write_audio(&audio_data)?;
+
+    // Mux: finalize — mux video + audio, returns ExportReport
     ipc::write_progress(&ProgressReport::new(Stage::Mux, 0, 1))?;
-    tracing::info!("Mux stage (encoder crate pending M2.6)");
+    let report = exporter.finalize()?;
     ipc::write_progress(&ProgressReport::new(Stage::Mux, 1, 1))?;
 
-    // Stage 8: Verify — check output
+    // Verify (handled inside finalize — warnings captured in report)
     ipc::write_progress(&ProgressReport::new(Stage::Verify, 0, 1))?;
-    tracing::info!("Verify stage (output verification pending M2.6)");
     ipc::write_progress(&ProgressReport::new(Stage::Verify, 1, 1))?;
+
+    // Sidecar writing
+    ipc::write_progress(&ProgressReport::new(Stage::Sidecar, 0, 1))?;
+    ipc::write_progress(&ProgressReport::new(Stage::Sidecar, 1, 1))?;
+
+    // Report generation
+    ipc::write_progress(&ProgressReport::new(Stage::Report, 0, 1))?;
+    ipc::write_progress(&ProgressReport::new(Stage::Report, 1, 1))?;
+
+    tracing::info!(
+        frames = report.total_frames,
+        duration_secs = report.duration_seconds,
+        file_size = report.file_size_bytes,
+        warnings = report.warnings.len(),
+        "Export complete"
+    );
 
     Ok(SuccessResult {
         success: true,
         output_path: config.output_path,
-        duration_seconds: 0.0,
-        total_frames,
+        duration_seconds: report.duration_seconds,
+        total_frames: report.total_frames,
         metadata: Some(serde_json::json!({
-            "milestone": "M2.5",
             "schema": project.aitl_schema,
             "scenes": project.timeline.scenes.len(),
             "segments": schedule.segments.len(),
-            "total_frames": total_frames,
+            "total_frames": report.total_frames,
             "fps": config.fps,
             "resolution": {
                 "width": config.resolution.width,
                 "height": config.resolution.height,
             },
+            "video_codec": report.video_codec,
+            "audio_codec": report.audio_codec,
+            "container": report.container,
+            "file_size_bytes": report.file_size_bytes,
+            "warnings": report.warnings,
+            "stage_timings": report.stage_timings,
+            "export_duration_ms": report.total_duration_ms,
         })),
     })
 }
@@ -508,20 +571,28 @@ mod tests {
             duration_seconds: 0.0,
             total_frames: 0,
             metadata: Some(serde_json::json!({
-                "milestone": "M2.5",
                 "schema": "1.0",
                 "scenes": 1,
                 "segments": 2,
                 "total_frames": 240,
                 "fps": 24,
                 "resolution": { "width": 1920, "height": 1080 },
+                "video_codec": "h264",
+                "audio_codec": "aac",
+                "container": "mp4",
+                "file_size_bytes": 0,
+                "warnings": [],
+                "stage_timings": {},
+                "export_duration_ms": 0,
             })),
         };
         let meta = result.metadata.unwrap();
-        assert_eq!(meta["milestone"], "M2.5");
         assert_eq!(meta["schema"], "1.0");
         assert_eq!(meta["scenes"], 1);
         assert_eq!(meta["total_frames"], 240);
+        assert_eq!(meta["video_codec"], "h264");
+        assert_eq!(meta["audio_codec"], "aac");
+        assert_eq!(meta["container"], "mp4");
     }
 
     #[test]
@@ -750,15 +821,20 @@ mod tests {
     #[test]
     fn render_metadata_has_all_required_fields() {
         let meta = serde_json::json!({
-            "milestone": "M2.5",
             "schema": "1.0",
             "scenes": 1,
             "segments": 2,
             "total_frames": 240,
             "fps": 24,
             "resolution": { "width": 1920, "height": 1080 },
+            "video_codec": "h264",
+            "audio_codec": "aac",
+            "container": "mp4",
+            "file_size_bytes": 0,
+            "warnings": [],
+            "stage_timings": {},
+            "export_duration_ms": 0,
         });
-        assert_eq!(meta["milestone"], "M2.5");
         assert!(meta["schema"].is_string());
         assert!(meta["scenes"].is_number());
         assert!(meta["segments"].is_number());
@@ -766,6 +842,13 @@ mod tests {
         assert!(meta["fps"].is_number());
         assert!(meta["resolution"]["width"].is_number());
         assert!(meta["resolution"]["height"].is_number());
+        assert!(meta["video_codec"].is_string());
+        assert!(meta["audio_codec"].is_string());
+        assert!(meta["container"].is_string());
+        assert!(meta["file_size_bytes"].is_number());
+        assert!(meta["warnings"].is_array());
+        assert!(meta["stage_timings"].is_object());
+        assert!(meta["export_duration_ms"].is_number());
     }
 
     // ------------------------------------------------------------------
@@ -805,7 +888,7 @@ mod tests {
     #[test]
     fn all_stages_used_in_pipeline() {
         use renderer_core::progress::Stage;
-        // Verify all 7 stages exist and have correct display names
+        // Verify all stages exist and have correct display names
         assert_eq!(Stage::Parse.to_string(), "parse");
         assert_eq!(Stage::Assets.to_string(), "assets");
         assert_eq!(Stage::Schedule.to_string(), "schedule");
@@ -813,6 +896,9 @@ mod tests {
         assert_eq!(Stage::Encode.to_string(), "encode");
         assert_eq!(Stage::Mux.to_string(), "mux");
         assert_eq!(Stage::Verify.to_string(), "verify");
+        assert_eq!(Stage::Export.to_string(), "export");
+        assert_eq!(Stage::Sidecar.to_string(), "sidecar");
+        assert_eq!(Stage::Report.to_string(), "report");
     }
 
     #[test]

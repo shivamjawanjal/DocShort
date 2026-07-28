@@ -30,6 +30,15 @@ pub enum Stage {
 
     /// Output verification.
     Verify,
+
+    /// Export pipeline preparation (config, encoder setup).
+    Export,
+
+    /// Sidecar file writing.
+    Sidecar,
+
+    /// Report generation.
+    Report,
 }
 
 impl std::fmt::Display for Stage {
@@ -42,6 +51,9 @@ impl std::fmt::Display for Stage {
             Self::Encode => write!(f, "encode"),
             Self::Mux => write!(f, "mux"),
             Self::Verify => write!(f, "verify"),
+            Self::Export => write!(f, "export"),
+            Self::Sidecar => write!(f, "sidecar"),
+            Self::Report => write!(f, "report"),
         }
     }
 }
@@ -143,6 +155,9 @@ mod tests {
         assert_eq!(Stage::Encode.to_string(), "encode");
         assert_eq!(Stage::Mux.to_string(), "mux");
         assert_eq!(Stage::Verify.to_string(), "verify");
+        assert_eq!(Stage::Export.to_string(), "export");
+        assert_eq!(Stage::Sidecar.to_string(), "sidecar");
+        assert_eq!(Stage::Report.to_string(), "report");
     }
 
     #[test]

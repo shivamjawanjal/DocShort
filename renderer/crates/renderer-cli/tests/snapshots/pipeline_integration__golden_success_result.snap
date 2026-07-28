@@ -10,7 +10,6 @@ expression: json
   "total_frames": 300,
   "metadata": {
     "fps": 24,
-    "milestone": "M2.5",
     "scenes": 3,
     "schema": "1.0",
     "segments": 8

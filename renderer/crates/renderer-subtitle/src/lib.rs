@@ -4,11 +4,14 @@
 //! including:
 //!
 //! - **Font loading and metrics** ([`font`]) — DPI-aware font loading
-//!   via `ab_glyph` with a font cache.
+//!   via `ab_glyph` with a font cache and glyph cache.
 //! - **Caption layout** ([`layout`]) — word positioning, line breaking,
-//!   background pill computation, and style defaults.
+//!   background pill computation, style defaults, and layout cache.
 //! - **Caption rendering** ([`render`]) — rasterizing glyphs onto RGBA
-//!   buffers with word-level color highlighting.
+//!   buffers with word-level color highlighting, configurable pill,
+//!   and optional glyph cache.
+//! - **Animation** ([`animation`]) — fade (opacity) and colour
+//!   interpolation for caption animations.
 //! - **Error types** ([`error`]) — domain-specific [`error::SubtitleError`]
 //!   with conversion to [`renderer_core::error::RenderError`].
 //!
@@ -21,7 +24,14 @@
 //!    and cached font.
 //! 3. The renderer internally resolves styles, computes layout,
 //!    draws background pills, and rasterizes glyphs.
+//!
+//! For advanced usage with caching and animation:
+//!
+//! 1. Create a [`font::GlyphCache`] and/or [`layout::LayoutCache`].
+//! 2. Optionally create [`animation::FadeAnimation`] / [`animation::ColourAnimation`].
+//! 3. Call [`render::render_caption_with_options`] with [`render::RenderOptions`].
 
+pub mod animation;
 pub mod error;
 pub mod font;
 pub mod layout;
@@ -31,10 +41,15 @@ pub mod validator;
 pub use renderer_core;
 
 /// Re-export commonly used types for convenience.
+pub use animation::{AnimationState, ColourAnimation, FadeAnimation};
 pub use error::SubtitleError;
-pub use font::{CachedFont, FontCache};
-pub use layout::{CaptionLayout, CaptionPosition, LayoutLine, PositionedWord, ResolvedStyle};
-pub use render::{render_caption, RenderParams};
+pub use font::{CachedFont, CachedGlyph, FontCache, GlyphCache};
+pub use layout::{
+    CaptionLayout, CaptionPosition, LayoutCache, LayoutLine, PositionedWord, ResolvedStyle,
+};
+pub use render::{
+    render_caption, render_caption_with_options, PillStyle, RenderOptions, RenderParams,
+};
 pub use validator::SubtitleValidator;
 
 #[cfg(test)]

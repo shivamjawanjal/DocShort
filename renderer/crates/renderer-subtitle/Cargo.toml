@@ -9,3 +9,26 @@ license.workspace = true
 [dependencies]
 renderer-core = { path = "../renderer-core" }
 ab_glyph.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+
+[[bench]]
+name = "render_caption"
+harness = false
+
+[[bench]]
+name = "layout"
+harness = false
+
+[[bench]]
+name = "glyph_rasterize"
+harness = false
+
+[[bench]]
+name = "stroke_render"
+harness = false
+
+[[bench]]
+name = "animation"
+harness = false

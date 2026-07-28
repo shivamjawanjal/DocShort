@@ -489,7 +489,7 @@ mod tests {
             words: None,
             style: None,
         };
-        let buf = vec![0u8; 0];
+        let buf = [0u8; 0];
         assert!(SubtitleValidator::validate_caption(&caption, 0, 50, buf.len(), 32, 72.0).is_err());
     }
 
@@ -500,7 +500,7 @@ mod tests {
             words: None,
             style: None,
         };
-        let buf = vec![0u8; 0];
+        let buf = [0u8; 0];
         assert!(
             SubtitleValidator::validate_caption(&caption, 100, 0, buf.len(), 32, 72.0).is_err()
         );

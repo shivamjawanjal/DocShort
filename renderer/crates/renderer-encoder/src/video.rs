@@ -1,9 +1,12 @@
 //! Video encoding via external FFmpeg subprocess.
 //!
-//! Encodes raw RGBA pixel frames into H.264 video by piping frame data
-//! to FFmpeg's stdin. Supports both batch encoding of all frames and
-//! interleaved encoding where frames are fed to the muxer as they arrive
-//! to prevent memory exhaustion on long renders.
+//! Encodes raw RGBA pixel frames into compressed video (H.264, H.265,
+//! VP9, AV1) by piping frame data to FFmpeg's stdin. Supports both
+//! batch encoding of all frames and streaming encoding where frames
+//! are fed to FFmpeg incrementally to prevent memory exhaustion.
+//!
+//! All FFmpeg subprocess creation goes through [`crate::ffmpeg::ffmpeg_command`],
+//! which uses the process-wide cached FFmpeg binary path.
 
 use std::io::Write;
 use std::path::Path;
@@ -11,39 +14,73 @@ use std::path::Path;
 use renderer_core::error::RenderError;
 use tracing::{debug, info};
 
+use crate::codec::VideoCodec;
 use crate::ffmpeg;
 
 /// Configuration for video encoding.
+///
+/// The `codec` field determines which FFmpeg encoder is used and how
+/// other parameters (CRF range, preset mapping, required flags) are
+/// interpreted.
+///
+/// # Examples
+///
+/// ```
+/// use renderer_encoder::video::VideoConfig;
+/// use renderer_encoder::codec::VideoCodec;
+///
+/// let config = VideoConfig {
+///     codec: VideoCodec::VP9,
+///     crf: VideoCodec::VP9.default_crf(),
+///     width: 1280,
+///     height: 720,
+///     ..VideoConfig::default()
+/// };
+/// assert_eq!(config.crf, 31); // VP9 default
+/// ```
 #[derive(Debug, Clone)]
 pub struct VideoConfig {
+    /// Video codec to use for encoding.
+    pub codec: VideoCodec,
     /// Output width in pixels.
     pub width: u32,
     /// Output height in pixels.
     pub height: u32,
     /// Frames per second.
     pub fps: u32,
-    /// H.264 CRF quality value (0–51, lower is better).
+    /// Constant Rate Factor quality value (codec-dependent range).
     pub crf: u32,
-    /// H.264 preset (ultrafast, superfast, veryfast, faster, fast,
-    /// medium, slow, slower, veryslow).
+    /// Preset name (codec-dependent mapping to FFmpeg flags).
     pub preset: String,
+    /// Input pixel format (default: "rgba" for raw RGBA frames).
+    pub pixel_format: String,
+    /// Number of encoding threads (0 = auto-detect).
+    pub thread_count: u32,
+    /// Whether to add `-movflags +faststart` for MP4/MOV output.
+    pub movflags: bool,
 }
 
 impl Default for VideoConfig {
     fn default() -> Self {
+        let codec = VideoCodec::H264;
         Self {
+            codec,
             width: 1920,
             height: 1080,
             fps: 24,
-            crf: 23,
+            crf: codec.default_crf(),
             preset: "medium".into(),
+            pixel_format: "rgba".into(),
+            thread_count: 0,
+            movflags: true,
         }
     }
 }
 
-/// Encoder for raw RGBA frames to H.264 MP4 video.
+/// Encoder for raw RGBA frames to compressed video.
 ///
 /// Spawns an FFmpeg subprocess and pipes raw RGBA pixel data to its stdin.
+/// The codec used depends on the [`VideoConfig::codec`] setting.
 ///
 /// # Examples
 ///
@@ -66,8 +103,15 @@ pub struct VideoEncoder {
 impl VideoEncoder {
     /// Creates a new `VideoEncoder` that writes to the specified output path.
     ///
-    /// Spawns an FFmpeg subprocess configured for H.264 encoding with the
-    /// given resolution, frame rate, and quality settings.
+    /// Spawns an FFmpeg subprocess configured for the codec specified in
+    /// `config`, with the given resolution, frame rate, and quality settings.
+    ///
+    /// # Codec-Specific Flags
+    ///
+    /// - **H.264**: `-c:v libx264 -preset {preset} -crf {crf} -pix_fmt yuv420p`
+    /// - **H.265**: H.264 flags + `-tag:v hvc1` for Apple compatibility
+    /// - **VP9**: `-c:v libvpx-vp9 -b:v 0 -crf {crf} -row-mt 1 -cpu-used {N}`
+    /// - **AV1**: `-c:v libsvtav1 -crf {crf} -svtav1-params preset={N}`
     ///
     /// # Errors
     ///
@@ -76,6 +120,7 @@ impl VideoEncoder {
     pub fn new(config: &VideoConfig, output_path: &str) -> Result<Self, RenderError> {
         let frame_size = (config.width as usize) * (config.height as usize) * 4;
         debug!(
+            codec = %config.codec,
             width = config.width,
             height = config.height,
             fps = config.fps,
@@ -85,29 +130,68 @@ impl VideoEncoder {
         );
 
         let mut cmd = ffmpeg::ffmpeg_command()?;
+
+        // Input: raw RGBA frames from stdin
         cmd.args([
             "-f",
             "rawvideo",
             "-vcodec",
             "rawvideo",
             "-pix_fmt",
-            "rgba",
+            &config.pixel_format,
             "-s",
             &format!("{}x{}", config.width, config.height),
             "-r",
             &config.fps.to_string(),
             "-i",
             "pipe:0",
-            "-c:v",
-            "libx264",
-            "-preset",
-            &config.preset,
-            "-crf",
-            &config.crf.to_string(),
-            "-pix_fmt",
-            "yuv420p",
-            output_path,
         ]);
+
+        // Codec-specific encoding flags
+        cmd.args(["-c:v", config.codec.ffmpeg_encoder()]);
+
+        match config.codec {
+            VideoCodec::H264 | VideoCodec::H265 => {
+                cmd.args(["-preset", &config.preset]);
+                cmd.args(["-crf", &config.crf.to_string()]);
+            }
+            VideoCodec::VP9 => {
+                // VP9 uses -b:v 0 for CRF mode, then -cpu-used for speed
+                let cpu_used = config.codec.preset_to_flags(&config.preset);
+                cmd.args(["-b:v", "0"]);
+                cmd.args(["-crf", &config.crf.to_string()]);
+                cmd.args(["-cpu-used", &cpu_used[0]]);
+                cmd.arg("-row-mt");
+                cmd.arg("1");
+            }
+            VideoCodec::AV1 => {
+                // AV1 uses SVT-AV1 preset inside -svtav1-params
+                let svt_params = config.codec.preset_to_flags(&config.preset);
+                cmd.args(["-crf", &config.crf.to_string()]);
+                cmd.args(["-svtav1-params", &svt_params[0]]);
+            }
+        }
+
+        // Output pixel format (always yuv420p for compatibility)
+        cmd.args(["-pix_fmt", config.codec.output_pix_fmt()]);
+
+        // H.265-specific: hvc1 tag for Apple compatibility
+        if config.codec == VideoCodec::H265 {
+            cmd.args(["-tag:v", "hvc1"]);
+        }
+
+        // Faststart for MP4/MOV
+        if config.movflags && config.codec.requires_faststart() {
+            cmd.args(["-movflags", "+faststart"]);
+        }
+
+        // Thread count
+        if config.thread_count > 0 {
+            cmd.args(["-threads", &config.thread_count.to_string()]);
+        }
+
+        // Output path
+        cmd.arg(output_path);
 
         let child = cmd.spawn().map_err(|e| RenderError::Ffmpeg {
             message: format!("Failed to spawn FFmpeg for video encoding: {e}"),
@@ -116,6 +200,7 @@ impl VideoEncoder {
         })?;
 
         info!(
+            codec = %config.codec,
             output_path,
             width = config.width,
             height = config.height,
@@ -247,7 +332,7 @@ impl VideoEncoder {
     }
 }
 
-/// Encodes raw RGBA frames to an H.264 MP4 file in a single call.
+/// Encodes raw RGBA frames to a video file in a single call.
 ///
 /// This is a convenience function for batch encoding all frames at once.
 /// For memory-efficient streaming, use [`VideoEncoder`] directly.
@@ -278,36 +363,62 @@ mod tests {
     #[test]
     fn default_video_config() {
         let config = VideoConfig::default();
+        assert_eq!(config.codec, VideoCodec::H264);
         assert_eq!(config.width, 1920);
         assert_eq!(config.height, 1080);
         assert_eq!(config.fps, 24);
         assert_eq!(config.crf, 23);
         assert_eq!(config.preset, "medium");
+        assert_eq!(config.pixel_format, "rgba");
+        assert_eq!(config.thread_count, 0);
+        assert!(config.movflags);
+    }
+
+    #[test]
+    fn video_config_vp9_default_crf() {
+        let codec = VideoCodec::VP9;
+        assert_eq!(codec.default_crf(), 31);
+    }
+
+    #[test]
+    fn video_config_h265_default_crf() {
+        let codec = VideoCodec::H265;
+        assert_eq!(codec.default_crf(), 28);
+    }
+
+    #[test]
+    fn video_config_av1_default_crf() {
+        let codec = VideoCodec::AV1;
+        assert_eq!(codec.default_crf(), 50);
     }
 
     #[test]
     fn video_config_clone() {
         let config = VideoConfig {
+            codec: VideoCodec::VP9,
             width: 1280,
             height: 720,
             fps: 30,
-            crf: 18,
+            crf: 24,
             preset: "slow".into(),
+            pixel_format: "rgba".into(),
+            thread_count: 4,
+            movflags: false,
         };
         let cloned = config.clone();
+        assert_eq!(cloned.codec, VideoCodec::VP9);
         assert_eq!(cloned.width, 1280);
         assert_eq!(cloned.height, 720);
         assert_eq!(cloned.fps, 30);
-        assert_eq!(cloned.crf, 18);
+        assert_eq!(cloned.crf, 24);
         assert_eq!(cloned.preset, "slow");
+        assert_eq!(cloned.thread_count, 4);
+        assert!(!cloned.movflags);
     }
 
     #[test]
     fn write_frame_size_mismatch_returns_error() {
         let config = VideoConfig::default();
-        // FFmpeg may not be available, so we test the size check directly
-        // by creating a mock-like scenario.
-        // The write_frame method checks size before interacting with FFmpeg.
         let expected_size = (config.width as usize) * (config.height as usize) * 4;
         let wrong_size_data = vec![0u8; expected_size + 100];
         assert_ne!(wrong_size_data.len(), expected_size);
@@ -317,11 +428,8 @@ mod tests {
     fn video_encoder_new_fails_without_ffmpeg() {
         let config = VideoConfig::default();
         let result = VideoEncoder::new(&config, "nonexistent_output.mp4");
-        // On systems without ffmpeg, this should return an Ffmpeg error
         match result {
-            Ok(_encoder) => {
-                // FFmpeg is available; clean up would happen in finish()
-            }
+            Ok(_encoder) => {}
             Err(RenderError::Ffmpeg { stage, .. }) => {
                 assert!(
                     stage == "ffmpeg_discovery"
@@ -338,7 +446,6 @@ mod tests {
         let config = VideoConfig::default();
         let frames: Vec<Vec<u8>> = Vec::new();
         let result = encode_video(frames, Path::new("test_empty.mp4"), &config);
-        // Empty frames may fail or succeed depending on ffmpeg version
         match result {
             Ok(count) => assert_eq!(count, 0),
             Err(RenderError::Ffmpeg { .. }) => {}
@@ -350,20 +457,16 @@ mod tests {
     #[test]
     fn frames_written_accessor() {
         let config = VideoConfig::default();
-        // We can't easily create a VideoEncoder without FFmpeg,
-        // so test the accessor concept
         let config2 = VideoConfig::default();
         assert_eq!(config.width, config2.width);
     }
 
+    // --- Architecture compliance ---
+
     #[test]
     fn no_unsafe_in_production_code() {
         let source = include_str!("video.rs");
-        let prod: String = source
-            .lines()
-            .take_while(|l| !l.trim().starts_with("#[cfg(test)]"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let prod = production_code(source);
         assert!(
             !prod.contains("unsafe "),
             "video.rs must not contain unsafe in production code"
@@ -373,40 +476,78 @@ mod tests {
     #[test]
     fn no_unwrap_in_production_code() {
         let source = include_str!("video.rs");
-        for (i, line) in source.lines().enumerate() {
-            if line.trim().starts_with("#[cfg(test)]") {
-                break;
-            }
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with("///") {
-                continue;
-            }
-            assert!(
-                !trimmed.contains(".unwrap()"),
-                "video.rs line {}: unwrap() in production code: {}",
-                i + 1,
-                trimmed
-            );
-        }
+        let prod = production_code(source);
+        assert!(
+            !prod.contains(".unwrap()"),
+            "video.rs must not contain unwrap() in production code"
+        );
+    }
+
+    #[test]
+    fn no_expect_in_production_code() {
+        let source = include_str!("video.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains(".expect("),
+            "video.rs must not contain expect() in production code"
+        );
     }
 
     #[test]
     fn no_println_in_production_code() {
         let source = include_str!("video.rs");
-        for (i, line) in source.lines().enumerate() {
-            if line.trim().starts_with("#[cfg(test)]") {
-                break;
-            }
-            let trimmed = line.trim();
-            if trimmed.starts_with("//") || trimmed.starts_with("///") {
-                continue;
-            }
-            assert!(
-                !trimmed.contains("println!"),
-                "video.rs line {}: println! in production code: {}",
-                i + 1,
-                trimmed
-            );
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("println!"),
+            "video.rs must not contain println! in production code"
+        );
+    }
+
+    #[test]
+    fn no_dbg_in_production_code() {
+        let source = include_str!("video.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("dbg!"),
+            "video.rs must not contain dbg! in production code"
+        );
+    }
+
+    #[test]
+    fn no_eprintln_in_production_code() {
+        let source = include_str!("video.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("eprintln!"),
+            "video.rs must not contain eprintln! in production code"
+        );
+    }
+
+    #[test]
+    fn no_todo_in_production_code() {
+        let source = include_str!("video.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("todo!"),
+            "video.rs must not contain todo! in production code"
+        );
+    }
+
+    #[test]
+    fn no_fixme_in_production_code() {
+        let source = include_str!("video.rs");
+        let prod = production_code(source);
+        assert!(
+            !prod.contains("FIXME"),
+            "video.rs must not contain FIXME in production code"
+        );
+    }
+
+    /// Helper: extract production code (before #[cfg(test)]).
+    fn production_code(source: &str) -> &str {
+        match source.find("#[cfg(test)]") {
+            Some(idx) => &source[..idx],
+            None => source,
         }
     }
 }

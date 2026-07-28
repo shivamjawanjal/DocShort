@@ -49,4 +49,5 @@ pub mod error;
 pub mod frame;
 pub mod layer;
 pub mod pipeline;
+pub mod subtitle;
 pub mod validator;
