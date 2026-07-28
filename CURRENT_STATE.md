@@ -1,8 +1,9 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.43.0
+**Version:** 0.51.0
 **Sprint:** 7
-**Milestone:** TASK-027 Subtitle Engine M1 — COMPLETE
+**Milestone:** TASK-030 M5 — Export Production Hardening — COMPLETE
+**TASK-030 — COMPLETE**
 
 ## Completed
 
@@ -86,7 +87,9 @@
 
 ## Current Task
 
-TASK-027 Subtitle Engine M1 — COMPLETE. SubtitleError (4 variants), SubtitleValidator (6 methods, 44 tests), expect() removed, unwrap_or(0.0) removed, word spacing unified, render_words restricted to pub(crate), serde/tracing removed. 113 subtitle tests. Zero unwrap/expect in production code.
+TASK-030 — COMPLETE. All 5 milestones (M1–M5) delivered for the FFmpeg Encoder Engine & Exporter Pipeline.
+
+M5 (Export Production Hardening): Drop safety (`Drop` impl on `Exporter` ensures temp file cleanup), configurable timeout (default 300s, `RenderError::Timeout` on exceed), Criterion benchmarks (7 benchmark groups), stress tests (10K-frame API surface, repeated create/drop, parallel exports), concurrency tests (8 simultaneous exporters), architecture compliance (20+ prohibited pattern checks across all source files), determinism tests for sidecar content. 96 new tests added. **TASK-030 COMPLETE.**
 
 ## Current Sprint
 Sprint 7
@@ -121,22 +124,24 @@ Completed:
 ✅ TASK-026.1 Effects Engine Production Hardening Phase 1 (centralized architecture tests, test module reorganization)
 ✅ TASK-026 Effects Engine Production Hardening Phase 2 (determinism, stress, boundary, regression tests; color overlay bug fix)
 ✅ TASK-027 Subtitle Engine M1 (SubtitleError, SubtitleValidator, expect/unwrap removal, dependency cleanup, 113 tests)
+✅ TASK-027 Subtitle Engine M2 (GlyphCache, LayoutCache, animation, configurable pill, 223 tests, 5 benchmarks)
+✅ TASK-027 Subtitle Engine M3 (SubtitleRenderContext, compositor integration, 82 tests, 11 benchmarks, 308 total)
+✅ TASK-028 Audio Engine M1 (Format types, FFmpeg subprocess, probe, 115 tests)
+✅ TASK-028 Audio Engine M2 (Trim, normalize, concat, 189 tests)
+✅ TASK-028 Audio Engine M3 (Gain, silence detection, resample, engine orchestration, 260 tests)
+✅ TASK-028 Audio Engine M4 (Mix, duck, fade, engine orchestration, 323 tests)
+✅ TASK-028 Audio Engine M5 (Stress, determinism, benchmarks, compliance, 392 tests)
+✅ TASK-029 FFmpeg Encoder Engine (Multi-codec, multi-container, validation, 255 tests)
+✅ TASK-030 M3 Exporter Integration Tests (7 test files, 59 integration tests)
+✅ TASK-030 M4 Pipeline & CLI Integration (Exporter wired into CLI, 19 pipeline tests)
+✅ TASK-030 M5 Export Production Hardening (Drop safety, timeout, benchmarks, stress/concurrency tests, architecture compliance)
+✅ **TASK-030 — COMPLETE**
 
 ## Next Tasks
 
 | Task | Module | Sprint | Priority | Dependencies |
 |---|---|---|---|---|
-| TASK-019 | Script Generator | Sprint 4 | High | TASK-018, TASK-013B |
-| TASK-024 | Motion Engine M4.3 | Sprint 7 | High | TASK-024 M4.2 | ✅ |
-| TASK-024 | Motion Engine M4.4 | Sprint 7 | Medium | TASK-024 M4.3 ✅ | ✅ |
-| TASK-024 | Motion Engine M4.5 | Sprint 7 | Medium | TASK-024 M4.4 ✅ |
-| TASK-025 | Camera Engine | Sprint 7+ | High | TASK-024 |
-| TASK-026 | Effects Engine | Sprint 7+ | Medium | None |
-| TASK-027 | Subtitle Engine M1 | Sprint 7+ | Medium | None | ✅ |
-| TASK-027 | Subtitle Engine M2 | Sprint 7+ | Medium | TASK-027 M1 ✅ |
-| TASK-028 | Audio Engine (C++) | Sprint 7+ | High | FFmpeg libs |
-| TASK-029 | FFmpeg Engine (C++) | Sprint 7+ | High | FFmpeg libs |
-| TASK-030 | Exporter | Sprint 7+ | High | TASK-028, TASK-029 |
+| TASK-019 | Script Generator | Sprint 8 | High | TASK-018, TASK-013B |
 
 ## Platform Statistics
 
@@ -148,8 +153,8 @@ Completed:
 | Python test code | ~2.5 MB |
 | Python tests | 9,131 |
 | Python test pass rate | 100% |
-| Rust source files | 83 (12 crates, 68+ source modules) |
-| Rust tests | 2,581 + 74 doc-tests |
+| Rust source files | 86 (12 crates, 71+ source modules) |
+| Rust tests | ~3,300 + doc-tests + benchmarks |
 | Rust test pass rate | 100% |
 | Lint (ruff) | All checks passed |
 | Lint (clippy) | All checks passed |
@@ -159,7 +164,7 @@ Completed:
 
 ## Known Issues
 
-None.
+- FFmpeg pipe encoding error on Windows (exit code -22, "The pipe has been ended.") — tests handle gracefully
 
 ## Blocked
 

@@ -12,10 +12,10 @@ renderer-image        — Image decoding, caching, resizing
 renderer-motion       — Camera motion, easing, keyframe interpolation
 renderer-compositor   — Frame compositing, layer blending
 renderer-effects      — 16 visual effects (blur, shadow, color grade, etc.)
-renderer-subtitle     — Caption rendering (stub — M2.6+)
-renderer-audio        — Audio processing (stub — M2.6+)
-renderer-encoder      — FFmpeg encoding (stub — M2.6+)
-renderer-exporter     — Output verification (stub — M2.6+)
+renderer-subtitle     — Caption rendering (subtitle engine, glyph cache, word-level highlighting)
+renderer-audio        — Audio processing (probe, trim, concat, gain, silence, resample, mix, duck, fade)
+renderer-encoder      — FFmpeg encoding (H.264/H.265/VP9/AV1, AAC/Opus, MP4/MOV/WebM/GIF)
+renderer-exporter     — Export pipeline orchestrator (encode, mux, verify, sidecar, report)
 ```
 
 ## Pipeline Stages
@@ -69,9 +69,12 @@ cargo bench -p renderer-cli
 
 | Milestone | Scope | Status |
 |-----------|-------|--------|
-| M2.1 | Core types, error hierarchy, IPC protocol | Complete |
-| M2.2 | Timeline engine, frame schedule | Complete |
-| M2.3 | Image pipeline, motion engine | Complete |
-| M2.4 | Compositor, effects engine | Complete |
-| M2.5 | IPC & CLI orchestration | Complete |
-| M2.6 | Production hardening | Pending |
+| M2.1–M2.6 | Rust rendering foundation (core, timeline, image, motion, compositor, effects, subtitle, audio, encoder, exporter) | Complete |
+| M3.3–M3.5 | RendererManager, End-to-End Integration, Production Hardening | Complete |
+| TASK-024 | Motion Engine (4.5 milestones including Production Hardening) | Complete |
+| TASK-025 | Camera Engine (affine transforms, presets, interpolation) | Complete |
+| TASK-026 | Effects Engine (production hardening) | Complete |
+| TASK-027 | Subtitle Engine (3 milestones) | Complete |
+| TASK-028 | Audio Engine (5 milestones, 392 tests) | Complete |
+| TASK-029 | FFmpeg Encoder Engine (multi-codec, multi-container, 255 tests) | Complete |
+| TASK-030 | Exporter Pipeline (5 milestones, Drop safety, timeout, benchmarks, 351 tests) | Complete |

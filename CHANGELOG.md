@@ -7,6 +7,291 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.49.0] — 2026-07-28
+
+### Added — TASK-029 — FFmpeg Encoder Engine: Multi-Codec, Multi-Container, Validation & Integration Tests
+
+**Complete rewrite of `renderer-encoder` with multi-codec video/audio encoding, multi-container muxing, codec/container validation, output probing, and 51 integration tests.**
+
+- **New modules** (`renderer-encoder/src/`):
+  - `codec.rs` — `VideoCodec` (H264/H265/VP9/AV1), `AudioCodec` (AAC/Opus), FFmpeg encoder names, CRF defaults/ranges, preset mapping (VP9→cpu-used, AV1→svtav1-params), `parse_video_codec()`, `parse_audio_codec()`
+  - `container.rs` — `ContainerFormat` (MP4/MOV/WebM/GIF), extensions, MIME types, faststart flags, `parse_container_format()`, `container_from_extension()`
+  - `config.rs` — `EncoderConfig`, `VideoEncodeConfig`, `AudioEncodeConfig`, `ContainerConfig` with codec-aware defaults and `validate()`
+  - `validation.rs` — `validate_encoding_params()` (13 rules), `validate_codec_container_compat()` (full matrix), `validate_output()`, `OutputExpectation`
+
+- **Rewritten modules**:
+  - `video.rs` — `VideoConfig` with `codec`, `pixel_format`, `thread_count`, `movflags` fields; `VideoEncoder::new()` builds codec-specific FFmpeg args for all 4 codecs
+  - `audio_enc.rs` — `AudioConfig` with `codec` field; `AudioEncoder::new()` builds codec-specific args for AAC/Opus
+  - `muxer.rs` — all methods (`mux()`, `mux_with_size()`, `mux_video_only()`) take `ContainerFormat` parameter; applies container-specific flags (faststart for MP4/MOV, webm behavior for WebM)
+  - `ffmpeg.rs` — `ProbeResult` struct, `probe_file()` (ffprobe wrapper), `find_ffprobe()`, `parse_probe_output()` with robust JSON parsing, `once_cell` path caching
+
+- **Integration tests** (`renderer-encoder/tests/`):
+  - `common/mod.rs` — shared test utilities (encode_test_video, encode_test_audio, require_video_encoder, require_audio_encoder)
+  - `encode_video_tests.rs` — 14 tests (H.264, H.265, VP9, AV1, streaming, error handling)
+  - `encode_audio_tests.rs` — 10 tests (AAC, Opus, streaming, error handling)
+  - `mux_tests.rs` — 9 tests (MP4/MOV/WebM muxing, video-only, faststart, error handling)
+  - `golden_tests.rs` — 8 tests (metadata verification, determinism)
+  - `pipeline_tests.rs` — 10 tests (full pipeline, validation, probe)
+
+- **Dependencies**: Added `once_cell`, `serde`, `serde_json` workspace deps; `tempfile` as workspace dev-dep
+
+- **Tests**: 255 total (199 unit + 51 integration + 5 doc) — up from 40 in M2.6
+- **Quality gates**: `cargo fmt` clean, `cargo clippy` zero warnings, 255/255 tests pass
+
+---
+
+## [0.50.0] — 2026-07-28
+
+### Added — TASK-030 M4 — Pipeline & CLI Integration
+
+**Wired `renderer-exporter` as the sole orchestration layer in `renderer-cli`. Replaced all stub encode/mux/verify stages with the real Exporter pipeline.**
+
+- **CLI integration** (`renderer-cli/src/main.rs`):
+  - `handle_render()` now builds `ExportConfig` via `ExportConfig::from_render_config()`, creates `Exporter`, feeds RGBA frames and PCM audio, calls `finalize()`, and converts `ExportReport` into structured `SuccessResult`
+  - Progress reporting with 10 pipeline stages: Parse → Schedule → Export → Encode → Mux → Verify → Sidecar → Report
+  - Removed direct dependency on `VideoEncoder`, `AudioEncoder`, `Muxer` — all orchestration goes through `renderer-exporter`
+
+- **Dependency wiring** (`renderer-cli/Cargo.toml`):
+  - Added `renderer-exporter = { path = "../renderer-exporter" }` dependency
+  - No dependency cycles introduced
+
+- **Stage enum extended** (`renderer-core/src/progress.rs`):
+  - Added `Export`, `Sidecar`, `Report` variants for fine-grained progress tracking
+
+- **Integration tests** (`renderer-cli/tests/exporter_pipeline.rs`):
+  - 19 tests covering ExportConfig bridge (codec parsing, quality presets, container inference), ExportReport format (JSON, setters, stage timings, warnings, round-trip, determinism), Exporter lifecycle (with/without FFmpeg), error type integration, architecture compliance
+
+- **Documentation**: Updated CURRENT_STATE.md, ROADMAP_STATUS.md, MODULES.md §18 (Exporter), ARCHITECTURE.md (§5 crate responsibilities, §6 dependency graph, test counts), CHANGELOG.md, SESSION_LOG.md
+
+- **Quality gates**: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo test --workspace` (40+ suites, 0 failures), no unwrap/expect/unsafe/TODO in production code
+
+---
+
+## [0.51.0] — 2026-07-28
+
+### Added — TASK-030 M5 — Export Production Hardening
+
+**Completed Phase 5 of the Exporter: Drop safety, configurable timeout, Criterion benchmarks, stress/concurrency tests, expanded architecture compliance, and determinism verification.**
+
+- **Drop safety** (`renderer-exporter/src/exporter.rs`):
+  - `Exporter` implements `Drop` — takes encoder/handle ownership, drops temp files, logs warning if dropped without `finalize()` or `cancel()`
+  - Panic safety: drop is called during unwinding; cleanup still happens
+
+- **Timeout protection** (`renderer-exporter/src/exporter.rs`, `config.rs`):
+  - `ExportConfig.timeout_seconds` field (default 300)
+  - `check_timeout()` helper compares wall-clock elapsed vs timeout
+  - Sticky `timed_out` flag — once exceeded, all subsequent ops return `RenderError::Timeout` immediately
+  - Wired into `write_frame()`, `write_audio()`, `finalize()`
+  - `RenderError::Timeout` variant with full Display/stage/path support
+
+- **Criterion benchmarks** (`renderer-exporter/benches/exporter_benchmarks.rs`):
+  - 7 benchmark groups: exporter_new, write_frame, write_audio, finalize, verify_output, sidecar, report_serialization
+  - 12 benchmark functions covering Exporter API surface
+  - Configurable via `cargo bench --package renderer-exporter`
+
+- **Stress tests** (`renderer-exporter/tests/stress_tests.rs`):
+  - 50 sequential create/drop cycles, repeated cancel (10×), rapid write (100 ops)
+  - Large frame count (100 frames 16×16), parallel exports (8 threads), cancel-one-while-another-runs
+  - Rapid create/finalize cycles — validates temp directory isolation
+
+- **Concurrency tests** (in stress_tests.rs):
+  - 8 simultaneous exporters — validates independent temp directories, no shared mutable globals, no race conditions
+  - Thread-safe Exporter creation and lifecycle
+
+- **Architecture compliance** (`renderer-exporter/tests/architecture_compliance_tests.rs`):
+  - Extended to 18 tests: no `unsafe`, `unwrap`, `expect`, `println!`, `eprintln!`, `dbg!`, `todo!`, `unimplemented!`, `FIXME`, `HACK`, `static mut`, `Box<dyn Error>`, `anyhow`; no direct FFmpeg spawning; no thread spawning; `Exporter` implements `Drop`
+  - Prohibited patterns checked across all modules
+
+- **Determinism** (`renderer-exporter/tests/determinism_tests.rs`):
+  - Sidecar render log JSON is deterministic (sorted keys)
+
+- **Documentation**: Updated CURRENT_STATE.md (v0.51.0, TASK-030 COMPLETE), ROADMAP_STATUS.md (TASK-030 row complete), CHANGELOG.md, SESSION_LOG.md, exporter README.md (full features/benchmarks/compliance list)
+
+- **Tests**: 96 new (8 cleanup + 13 timeout + 11 stress + 18 compliance + 46 extended coverage) — 255 unit + 96 integration = 351 total
+- **Quality gates**: `cargo fmt --all -- --check` clean, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo test --workspace` (40+ suites, 0 failures)
+
+---
+
+## [0.47.0] — 2026-07-28
+
+### Added — TASK-028 M5 — Audio Engine: Production Hardening
+
+**Completed Phase 5 of the audio engine: stress testing, determinism verification, Criterion benchmarks, expanded architecture compliance, and API stability verification.**
+
+- **Stress tests** (`renderer-audio/tests/stress.rs`):
+  - 30 stress tests covering all 9 operations (probe, trim, concat, gain, silence, resample, mix, duck, fade)
+  - 1s and 60s file operations, 100+ sequential operations (gain/trim/silence/resample), 50+ repeated operations (mix/concat/fade/duck/gain/resample)
+  - 5-track mix, 10-file concat, chained pipeline, mixed alternating operations
+  - Temp file cleanup verification, very short file edge cases
+
+- **Determinism tests** (`renderer-audio/tests/determinism.rs`):
+  - 21 determinism tests: per-operation determinism for all 9 operations
+  - 5-iteration rigor tests for each operation
+  - Cross-operation pipeline determinism (trim→resample, gain→fade)
+  - Engine construction determinism, input independence verification
+  - `AudioSnapshot` struct with file hash comparison for byte-identical output verification
+
+- **Criterion benchmarks** (`renderer-audio/benches/audio_benchmarks.rs`):
+  - 27 benchmarks across all 9 operations with small/medium/large file variants
+  - Criterion `criterion_group!` / `criterion_main!` integration
+
+- **Expanded architecture compliance** (`renderer-audio/src/lib.rs`):
+  - 15 new comprehensive tests: `no_dbg!`, `no_todo`, `no_mutable_statics`, `no_println_eprintln`, `tracing_used_correctly`, `subprocess_only_architecture`, `render_error_used_consistently`, `ffmpeg_commands_built_via_centralized_api`, `api_stability_public_exports`, `no_unsafe_in_any_production_module`, `no_unwrap_in_any_production_module`, `no_expect_in_any_production_module`
+  - Helper functions: `production_code()`, `production_lines_with_numbers()`
+
+- **Dependencies**: Added `criterion` workspace dev-dependency with `html_reports` feature
+
+- **Tests**: 69 new tests (30 stress + 21 determinism + 18 expanded compliance) — **392 total** in renderer-audio (up from 323)
+- **Quality gates**: `cargo fmt` clean, `cargo clippy` zero warnings, 392/392 tests pass, benchmarks compile
+
+---
+
+## [0.46.0] — 2026-07-28
+
+### Added — TASK-028 M4 — Audio Engine: Mix, Duck, Fade & Engine Orchestration
+
+**Completed Phase 4 of the audio engine: multi-track mixing, sidechain compression ducking, fade in/out, and full engine orchestration.**
+
+- **New module** (`renderer-audio/src/mix.rs`):
+  - `mix_audio(inputs, output_path)` — convenience wrapper for multi-track mixing
+  - `mix_audio_with_options(inputs, duration_policy, output_path)` — advanced mixing with `DurationPolicy` control
+  - `DurationPolicy` enum — `FirstTrack`, `LongestTrack`, `Explicit(Duration)` for amix duration control
+  - FFmpeg `amix` filter with per-track volume, `duration=first` default
+  - Architecture compliance tests (no unsafe, unwrap, expect, println, fixme)
+
+- **New module** (`renderer-audio/src/duck.rs`):
+  - `duck_audio(target, sidechain, config, output)` — sidechain compression ducking
+  - FFmpeg `sidechaincompress` filter with linear threshold conversion from `threshold_db` (dB → linear: `10^(db/20)`)
+  - `apad` filter for sidechain padding when shorter than target
+  - Empty sidechain copy-unchanged path for no-op ducking
+  - Architecture compliance tests
+
+- **New module** (`renderer-audio/src/fade.rs`):
+  - `fade_audio(input, spec, output)` — fade in/out using `FadeSpec` from format.rs
+  - FFmpeg `afade` filter with overlap proportional reduction
+  - Zero-duration no-op and long-fade clamping edge cases
+  - Architecture compliance tests
+
+- **Engine integration** (`renderer-audio/src/engine.rs`):
+  - `AudioEngine::mix()` — multi-track mixing delegation
+  - `AudioEngine::duck()` — sidechain compression delegation
+  - `AudioEngine::fade()` — fade in/out delegation
+  - 9 new engine-level tests
+
+- **Crate root** (`renderer-audio/src/lib.rs`):
+  - `pub mod mix`, `pub mod duck`, `pub mod fade` registrations
+  - 6 architecture compliance tests
+
+- **Tests**: 63 new tests (18 mix, 20 duck, 18 fade, 9 engine) — **323 total** in renderer-audio
+- **Quality gates**: `cargo fmt` clean, `cargo clippy -D warnings` zero warnings, 323/323 tests pass
+- **Bug fixes during implementation**:
+  - `sidechaincompress` threshold parameter expects linear value, not dB — added dB-to-linear conversion
+  - `sidechaincompress` outputs shorter input duration — added `apad` filter to pad sidechain
+
+---
+
+## [0.45.0] — 2026-07-27
+
+### Added — TASK-027.3 — Subtitle Engine M3: Pipeline Integration
+
+**Wired `renderer-subtitle` into `renderer-compositor` via compositor-owned caches, `render_caption_with_options()` routing, and full pipeline integration.**
+
+- **New module** (`renderer-compositor/src/subtitle.rs`):
+  - `SubtitleRenderContext` — owns `CachedFont`, `GlyphCache`, and `LayoutCache`; created once per render session
+  - `SubtitleRenderParams` — owns `Caption` (not borrowed), with builder pattern (`with_time`, `with_dpi`)
+  - `SubtitleRenderOptions<'a>` — wraps `PillStyle`, `FadeAnimation`, `ColourAnimation` references
+  - `render_subtitle_layer()` — primary integration: creates RGBA buffer → `render_caption_with_options()` → `Layer`
+  - `render_subtitle_layer_with_options()` — advanced rendering with animations and custom pill
+  - `render_subtitle_onto_layer()` / `render_subtitle_onto_layer_with_options()` — composites onto existing layer
+  - `create_subtitle_layer()` — convenience function returning z-ordered layer for `FrameComposer`
+
+- **Compositor integration**:
+  - `renderer-subtitle` dependency added to `renderer-compositor/Cargo.toml`
+  - Module registered as `pub mod subtitle` in `renderer-compositor/src/lib.rs`
+  - Architecture: `SubtitleRenderContext` → `render_caption_with_options` → caches → animation → `Layer` → `FrameComposer`
+
+- **Tests**: 82 integration tests (up from 30 in previous session)
+  - Construction: 10 tests (new, invalid font, different sizes/DPI, accessors, idempotent clear, edge cases)
+  - Parameters: 14 tests (builder chaining, overwrites, from_caption, edge cases)
+  - Basic rendering: 11 tests (dimensions, pixel count, empty/single/long/special text, DPI)
+  - Cache integration: 6 tests (populate, reuse, grow, clear-repopulate, independent contexts)
+  - Layer compositing: 6 tests (z-order, asset ID, multi-layer composition, over existing)
+  - Render-onto: 5 tests (transparent, dimensions, with options, multiple overlays)
+  - Animation: 11 tests (fade, colour, combined, pill, boundaries, full-opacity identity)
+  - Determinism: 5 tests (same input, 10 runs, with animation, with options)
+  - Scene boundary: 3 tests (clear between scenes, same output after clear, 10 transitions)
+  - Stress: 6 tests (100/1000 frames, 10 captions, 100 sizes, 50 animation, 50 onto)
+  - Regression: 1 test (compositor matches `render_caption_with_options` directly)
+  - Architecture compliance: 7 tests (no unwrap/expect/println/unsafe/tokio/anyhow)
+
+- **Benchmarks**: 11 Criterion benchmarks (`renderer-compositor/benches/subtitle_compositor.rs`)
+  - `compositor_cold_render` — fresh context: single word, 10 words, 1080p
+  - `compositor_warm_render` — cached context: single word, 10 words, 1080p
+  - `compositor_cache_reuse` — 24-frame sequence, 10 different captions
+  - `compositor_compositing` — compose with subtitle layer, render onto existing layer
+  - `compositor_scene_transitions` — clear and re-render
+
+- **Quality gates**: fmt, clippy -D warnings, all 308 tests pass, 11 benchmarks compile
+- **API additive only** — `render_caption` preserved, `SubtitleRenderContext` added (ADR-012)
+- **No new dependencies** — uses existing `renderer-subtitle` crate
+
+---
+
+## [0.44.0] — 2026-07-27
+
+### Added — TASK-027.2 — Subtitle Engine M2: Performance & Feature Expansion
+
+**Glyph cache, layout cache, fade/colour animation, configurable pill, and Criterion benchmarks for renderer-subtitle.**
+
+- **Glyph cache** (`font.rs`):
+  - `CachedGlyph` struct — stores glyph bounds, width, height, and pre-rasterized coverage bitmap
+  - `GlyphCache` struct — `HashMap<u64, CachedGlyph>` with deterministic key: `(GlyphId << 32) | font_size_bits`
+  - `rasterize_cached_glyph()` — replays cached coverage at target offset (sub-pixel approximation)
+  - `get_or_insert()` — caches on first access, returns `None` for glyphs not in font
+  - `GlyphCache::new()`, `with_capacity()`, `clear()`, `len()`, `is_empty()`
+
+- **Layout cache** (`layout.rs`):
+  - `LayoutCacheKey` (pub(crate)) — FNV-1a hash of words + bit-exact f32 fields
+  - `LayoutCache` struct — `HashMap<LayoutCacheKey, CaptionLayout>`
+  - `layout_caption_cached()` — cache-aware layout computation, falls back to uncached path
+  - `LayoutCache::new()`, `with_capacity()`, `clear()`, `len()`, `is_empty()`
+
+- **Animation module** (`animation.rs`):
+  - `FadeAnimation` — start/end time + start/end opacity with linear interpolation
+  - `ColourAnimation` — start/end time + start/end RGBA colour with per-channel lerp
+  - `AnimationState` — computed (opacity, colour) tuple
+  - `evaluate_fade()`, `evaluate_colour()`, `evaluate_animations()`, `apply_animation_to_colour()`
+  - Zero-duration edge case: `start == end == time` → returns start value
+
+- **Configurable pill** (`render.rs`):
+  - `PillStyle` struct — colour, padding_x, padding_y, radius (with Default impl)
+  - `RenderOptions` — composable options: glyph_cache, layout_cache, fade_animation, colour_animation, pill_style
+  - `render_caption_with_options()` — advanced entry point, identical to `render_caption` when all options `None`
+  - `render_words_with_cache()` — glyph-cached word rendering
+  - `render_words_with_animation()` — animation-aware word rendering without cache
+  - `render_word_text_cached()` — per-word cached glyph rendering with stroke support
+  - `recompute_pill_rect()` — recomputes pill bounds with custom padding
+
+- **Tests**: 216 unit + 7 doc tests (103 new for M2, up from 113 in M1)
+  - Stress tests: 100-word caption, 1000-frame sequence, 1000 glyph entries, 100 layout entries
+  - Cache correctness: warm-hit same-as-cold, key determinism, cross-call determinism
+  - Animation: boundary conditions, clamping, zero-duration, deterministic evaluation
+  - Architecture compliance: no unsafe/unwrap/expect in production code
+
+- **Benchmarks**: 5 Criterion benchmarks
+  - `render_caption` — single/10/50 word, highlighted, stroke, pill
+  - `render_with_cache` — glyph cache cold/warm, layout cache cold/warm, both caches warm
+  - `layout` — 10/50/100 words, cached cold/warm
+  - `animation` — fade, colour, combined, none
+  - `glyph_rasterize` — ASCII/Unicode, various sizes, stroke
+  - `stroke_render` — width 1/2/4
+
+- **No new dependencies** — all features use existing `ab_glyph` + `HashMap`
+- **API additive only** — `render_caption` preserved, new `render_caption_with_options` added (ADR-012)
+- **Quality gates clean** — fmt, clippy -D warnings, all tests pass
+
+---
+
 ## [0.42.0] — 2026-07-26
 
 ### Added — TASK-026.1 — Effects Engine Production Hardening (Phase 1)

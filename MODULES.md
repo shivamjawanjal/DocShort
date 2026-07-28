@@ -1,7 +1,8 @@
 # DocShort AI — Module Specifications
 
-**Version 1.0**  
-**Date:** 2026-07-12  
+**Version 1.1**  
+**Date:** 2026-07-27  
+**Changes:** ADR-004 — Audio Engine and FFmpeg Engine updated to Rust subprocess model
 
 ---
 
@@ -602,7 +603,7 @@ def _check_timing(self, node: dict, parent_range: TimeRange, path: str) -> list[
 
 **Outputs:** Rendered MP4 file
 
-**Dependencies:** Motion Engine, Camera Engine, Effects Engine, Subtitle Engine, Audio Engine (via C++), FFmpeg Engine (via C++), Exporter
+**Dependencies:** Motion Engine, Camera Engine, Effects Engine, Subtitle Engine, Audio Engine (Rust, via FFmpeg subprocess), FFmpeg Engine (Rust, via FFmpeg subprocess), Exporter
 
 **Public API (CLI):**
 ```
@@ -808,71 +809,63 @@ fn composite_glyph(frame: &mut [u8], glyph: &GlyphBitmap, position: (f64, f64), 
 
 ## 16. Audio Engine
 
-**Language:** C++  
+**Language:** Rust  
 **Layer:** Rendering  
+**Backend:** FFmpeg subprocess (see [ADR-004](docs/adr/ADR-004-media-backend.md))
 
-**Purpose:** Decode, mix, duck, and encode all audio streams.
+**Purpose:** Decode, mix, duck, and fade all audio streams via FFmpeg subprocess.
 
 **Responsibilities:**
-- Decode audio assets (WAV, MP3, AAC, FLAC) to float PCM
-- Mix multiple audio tracks at configured volumes
-- Apply ducking (sidechain compression): reduce music volume when narration is active
-- Apply fades (in/out) to segments
-- Sample rate conversion
-- Output mixed float PCM buffer for encoding
+- Decode audio assets (WAV, MP3, AAC, FLAC) to float PCM via FFmpeg CLI
+- Mix multiple audio tracks using FFmpeg `amix` filter
+- Apply ducking (sidechain compression) using FFmpeg `sidechaincompress` filter
+- Apply fades (in/out) using FFmpeg `afade` filter
+- Discover FFmpeg binary on system PATH (with caching)
 
 **Inputs:** Asset file paths, audio track configs (volume, duck_groups, fades)
 
-**Outputs:** Mixed float PCM buffer
+**Outputs:** Mixed float PCM buffer (f32le, 44100 Hz, stereo)
 
-**Dependencies:** FFmpeg Engine (for decode/encode)
+**Dependencies:** None (FFmpeg binary on system PATH)
 
-**C API (Statically Linked, Secure memory bounds):**
-```c
-// All C FFI functions are reentrant and thread-safe under Rayon.
-// Memory Ownership Contract: Rust allocates, C++ writes, Rust frees.
-// Lifetimes: Pointers passed into functions are only valid for the duration of the call.
-// Error Codes: Functions return an integer (0 = success, negative values = error codes).
+**Rust API (renderer-audio crate):**
+```rust
+pub struct AudioMixer;
 
-// Initialize audio engine
-int audio_engine_create(int sample_rate, int channels, AudioEngine** out_engine);
+impl AudioMixer {
+    pub fn new() -> Self;
+    pub fn decode_audio(&self, input_path: &Path) -> Result<Vec<u8>, RenderError>;
+    pub fn mix_audio(&self, tracks: &[Vec<u8>], format: &AudioFormat) -> Result<Vec<u8>, RenderError>;
+    pub fn apply_ducking(&self, music_pcm: &[u8], narration_pcm: &[u8], format: &AudioFormat, threshold: f64, ratio: f64) -> Result<Vec<u8>, RenderError>;
+    pub fn apply_fade(&self, pcm: &[u8], format: &AudioFormat, fade_in_duration: f64, fade_out_duration: f64) -> Result<Vec<u8>, RenderError>;
+}
 
-// Decode an audio file: Rust allocates float* buffer of size max_capacity.
-// C++ writes to out_buffer, returning actual count in out_num_samples.
-int audio_engine_decode(AudioEngine* engine, const char* path, float* out_buffer, int max_capacity, int* out_num_samples, int* out_channels, int* out_sample_rate);
-
-// Mix multiple buffers: Rust allocates float* out_mixed of size max_capacity.
-// C++ mixes the input buffers based on gains, writing up to max_capacity and returning count in out_written_samples.
-int audio_engine_mix(AudioEngine* engine, const float** buffers, const int* buffer_lengths, const float* gains, int count, float* out_mixed, int max_capacity, int* out_written_samples);
-
-// Apply ducking in-place: target buffer has target_capacity, sidechain buffer has sidechain_capacity.
-int audio_engine_duck(float* target, int target_capacity, int target_samples, const float* sidechain, int sidechain_capacity, int sidechain_samples, float reduction_db, float attack_ms, float release_ms, float threshold_db, int sample_rate);
-
-// Apply fade in/out in-place.
-int audio_engine_fade(float* buffer, int buffer_capacity, int num_samples, int fade_samples, bool fade_in);
-
-// Destroy engine
-void audio_engine_destroy(AudioEngine* engine);
+pub struct AudioFormat {
+    pub sample_rate: u32,  // default: 44100
+    pub channels: u32,     // default: 2
+    pub bit_depth: u32,    // always 32 (f32le)
+}
 ```
 
-**Internal API (C++):**
-```cpp
-class Mixer {
-    void add_stream(const float* buffer, int num_samples, float gain);
-    std::vector<float> mix(int total_samples, int channels);
-};
+**Internal Architecture:**
+```rust
+// ffmpeg.rs — FFmpeg discovery and process management
+pub fn ffmpeg_path() -> Result<PathBuf, RenderError>;  // cached via `which` crate
+pub fn ffmpeg_command() -> Result<Command, RenderError>;
+pub fn spawn_and_capture(cmd: &mut Command) -> Result<Vec<u8>, RenderError>;
 
-class DuckingProcessor {
-    void process(float* target, const float* sidechain, const DuckingConfig& config);
-};
-
-class FadeProcessor {
-    void apply(float* buffer, int num_samples, int fade_samples, bool is_fade_in);
-};
+// mixer.rs — Audio processing pipeline
+fn write_pcm_file(path: &Path, data: &[u8]) -> Result<(), RenderError>;
+fn build_fade_filter(fade_in: f64, fade_out: f64, sample_rate: u32, channels: u32) -> String;
 ```
+
+**Constraints:**
+- No `unsafe` code in production (enforced by architecture compliance tests)
+- No `unwrap()` in production code (enforced by architecture compliance tests)
+- All errors are `RenderError` variants with stage identifiers
 
 **Future Extensions:**
-- VST plugin support for audio effects
+- VST plugin support for audio effects (requires C++ FFI — new ADR needed)
 - Dynamic range compression
 - Equalization per track
 - Spatial audio / panning
@@ -881,72 +874,85 @@ class FadeProcessor {
 
 ## 17. FFmpeg Engine
 
-**Language:** C++  
+**Language:** Rust  
 **Layer:** Rendering  
+**Backend:** FFmpeg subprocess (see [ADR-004](docs/adr/ADR-004-media-backend.md))
 
-**Purpose:** Thin C++ wrapper around FFmpeg's libavcodec, libavformat, libavutil, libswscale.
+**Purpose:** Encode video/audio and mux into final container via FFmpeg subprocess.
 
 **Responsibilities:**
-- Encode RGBA frames to H.264/H.265 video packets
-- Encode float PCM to AAC/MP3 audio packets
-- Mux video and audio packets into MP4/MOV container
-- Hardware acceleration detection and selection (NVIDIA NVENC, Intel QSV, AMD AMF)
-- Handle encoding presets, CRF, bitrate, pixel format
+- Encode raw RGBA frames to H.264 video via FFmpeg CLI (piping to stdin)
+- Encode raw float PCM to AAC audio via FFmpeg CLI (piping to stdin)
+- Mux encoded video + audio into MP4 container via FFmpeg stream copy
+- Discover FFmpeg binary on system PATH (with caching)
+- Verify FFmpeg availability via health check
 
 **Inputs:** Raw RGBA frames, raw float PCM, RenderConfig
 
 **Outputs:** Multiplexed media file (MP4)
 
-**C API (Statically Linked, Bounded packets):**
-```c
-// All C FFI functions are reentrant and thread-safe under Rayon.
-// Memory Ownership Contract: Rust allocates, C++ writes, Rust frees.
-// Lifetimes: Pointers passed into functions are only valid for the duration of the call.
-// Error Codes: Functions return an integer (0 = success, negative values = error codes).
+**Dependencies:** None (FFmpeg binary on system PATH)
 
-// Video encoder
-int video_encoder_create(int width, int height, int fps, const VideoConfig* config, VideoEncoder** out_enc);
-int video_encoder_send_frame(VideoEncoder* enc, const uint8_t* rgba_data, int64_t pts);
-int video_encoder_receive_packet(VideoEncoder* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
-void video_encoder_destroy(VideoEncoder* enc);
+**Rust API (renderer-encoder crate):**
+```rust
+// Video encoding
+pub struct VideoEncoder { /* ... */ }
+impl VideoEncoder {
+    pub fn new(config: &VideoConfig, output_path: &str) -> Result<Self, RenderError>;
+    pub fn write_frame(&mut self, rgba_data: &[u8]) -> Result<(), RenderError>;
+    pub fn write_frames<I: IntoIterator<Item = Vec<u8>>>(&mut self, frames: I) -> Result<u64, RenderError>;
+    pub fn finish(self) -> Result<u64, RenderError>;
+}
 
-// Audio encoder
-int audio_encoder_create(int sample_rate, int channels, const AudioConfig* config, AudioEncoder** out_enc);
-int audio_encoder_send_samples(AudioEncoder* enc, const float* pcm_data, int num_samples);
-int audio_encoder_receive_packet(AudioEncoder* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
-void audio_encoder_destroy(AudioEncoder* enc);
+pub struct VideoConfig {
+    pub width: u32,       // default: 1920
+    pub height: u32,      // default: 1080
+    pub fps: u32,         // default: 24
+    pub crf: u32,         // default: 23
+    pub preset: String,   // default: "medium"
+}
 
-// Muxer
-int muxer_create(const char* output_path, const VideoConfig* video_cfg, const AudioConfig* audio_cfg, Muxer** out_mux);
-int muxer_write_video_packet(Muxer* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
-int muxer_write_audio_packet(Muxer* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
-void muxer_close(Muxer* mux);
+// Audio encoding
+pub struct AudioEncoder { /* ... */ }
+impl AudioEncoder {
+    pub fn new(config: &AudioConfig, output_path: &str) -> Result<Self, RenderError>;
+    pub fn write_audio(&mut self, pcm_data: &[u8]) -> Result<(), RenderError>;
+    pub fn finish(self) -> Result<u64, RenderError>;
+}
+
+pub struct AudioConfig {
+    pub sample_rate: u32,  // default: 44100
+    pub channels: u32,     // default: 2
+    pub bitrate: u32,      // default: 192000 (192k)
+}
+
+// Muxing
+pub struct Muxer;
+impl Muxer {
+    pub fn mux(video_path: &str, audio_path: &str, output_path: &str) -> Result<(), RenderError>;
+    pub fn mux_with_size(video_path: &str, audio_path: &str, output_path: &str) -> Result<u64, RenderError>;
+    pub fn mux_video_only(video_path: &str, output_path: &str) -> Result<(), RenderError>;
+}
 ```
 
-**Internal API (C++):**
-```cpp
-class VideoEncoder {
-    AVCodecContext* ctx_;
-    AVPacket* pkt_;
-    AVFrame* frame_;
-};
-
-class AudioEncoder {
-    AVCodecContext* ctx_;
-    SwrContext* resampler_;
-};
-
-class Muxer {
-    AVFormatContext* fmt_ctx_;
-    AVStream* video_stream_;
-    AVStream* audio_stream_;
-};
+**Internal Architecture:**
+```rust
+// ffmpeg.rs — FFmpeg discovery and process management
+pub fn find_ffmpeg() -> Result<PathBuf, RenderError>;
+pub fn ffmpeg_command() -> Result<Command, RenderError>;  // sets up stdin/stderr/stdout pipes
+pub fn execute_ffmpeg(cmd: &mut Command) -> Result<String, RenderError>;
+pub fn verify_ffmpeg() -> Result<String, RenderError>;
 ```
+
+**Constraints:**
+- No `unsafe` code in production (enforced by architecture compliance tests)
+- No `unwrap()` in production code (enforced by architecture compliance tests)
+- All errors are `RenderError` variants with stage identifiers
 
 **Future Extensions:**
-- HEVC / AV1 encoding
-- Hardware encoder priority selection
-- Segmented output (HLS, DASH)
+- HEVC / AV1 encoding (via FFmpeg CLI flags)
+- Hardware encoder priority selection (via `-hwaccel` flags)
+- Segmented output (HLS, DASH) (via FFmpeg segment muxer)
 - Per-title encoding optimization
 
 ---
@@ -956,37 +962,68 @@ class Muxer {
 **Language:** Rust  
 **Layer:** Rendering  
 
-**Purpose:** Orchestrate the final output — collect encoded packets, verify output integrity, write metadata.
+**Purpose:** Final pipeline orchestration stage — coordinates video encoding, audio encoding, muxing, verification, sidecar generation, and report production. Serves as the single orchestration layer between the CLI binary and the encoder crate.
 
 **Responsibilities:**
-- Coordinate frame-by-frame encoding loop across all engines
-- Pass RGBA frames to FFmpeg Engine for encoding
-- Pass mixed PCM to FFmpeg Engine for encoding
-- Call muxer for final assembly
-- Verify output file (duration, resolution, frame count)
+- Accept RGBA frames and PCM audio via a unified stateful API
+- Coordinate video encoding (RGBA → H.264/H.265/VP9/AV1 via FFmpeg pipe)
+- Coordinate audio encoding (PCM f32le → AAC/Opus via FFmpeg pipe)
+- Coordinate muxing of encoded streams into MP4/MOV/WebM/GIF containers
+- Verify output file (duration, resolution, frame count, file size)
 - Write sidecar files (AITL copy, render log)
+- Produce structured ExportReport with stage timings, warnings, and metadata
+- Manage pipeline state machine (Idle → Encoding → Finalizing → Verified → Done/Cancelled/Error)
+- Enforce configurable wall-clock timeout on all operations (default 300s)
+- Ensure temp file cleanup via `Drop` implementation
 
-**Inputs:** Rendered frames, mixed audio, RenderConfig
+**Inputs:** RGBA frames, PCM f32le audio, ExportConfig (built from RenderConfig or via `with_encoder`)
 
-**Outputs:** Final MP4, render report
+**Outputs:** Final MP4/MOV/WebM/GIF file, ExportReport (JSON-serializable, deterministic)
 
-**Dependencies:** FFmpeg Engine, Audio Engine
+**Dependencies:** `renderer-encoder` (VideoEncoder, AudioEncoder, Muxer), `renderer-core` (RenderError, types), `serde_json`, `which`, `once_cell`, `tempfile`, `indexmap`
 
 **Public API:**
 ```rust
-pub struct Exporter {
-    video_encoder: VideoEncoderHandle,
-    audio_encoder: AudioEncoderHandle,
-    muxer: MuxerHandle,
+/// Config bridge from RenderConfig with timeout support.
+#[non_exhaustive]
+pub struct ExportConfig {
+    pub encoder: EncoderConfig,
+    pub output_path: PathBuf,
+    pub aitl_path: Option<PathBuf>,
+    pub write_sidecars: bool,
+    pub write_render_log: bool,
+    pub timeout_seconds: u64, // default 300
 }
+
+impl ExportConfig {
+    pub fn from_render_config(render: &RenderConfig, output_path: PathBuf) -> Result<Self>;
+    pub fn with_encoder(encoder: EncoderConfig, output_path: PathBuf) -> Self;
+    pub fn validate(&self) -> Result<()>;
+}
+
+/// Pipeline orchestrator. Drop-safe — cleans up temp files if dropped
+/// without explicit `finalize()` or `cancel()`.
+#[non_exhaustive]
+pub struct Exporter { /* private fields */ }
 
 impl Exporter {
-    pub fn new(config: &RenderConfig) -> Result<Self>;
-    pub fn write_frame(&mut self, frame: &RenderedFrame) -> Result<()>;
-    pub fn write_audio(&mut self, pcm: &[f32]) -> Result<()>;
+    pub fn new(config: ExportConfig) -> Result<Self>;
+    pub fn write_frame(&mut self, rgba_data: &[u8]) -> Result<()>;
+    pub fn write_audio(&mut self, pcm_data: &[u8]) -> Result<()>;
     pub fn finalize(self) -> Result<ExportReport>;
+    pub fn cancel(&mut self);
+    pub fn state(&self) -> ExportState;
+    pub fn frames_written(&self) -> u64;
+    pub fn audio_bytes_written(&self) -> u64;
+    pub fn config(&self) -> &ExportConfig;
 }
 
+impl Drop for Exporter {
+    fn drop(&mut self); // cleanup temp files, release subprocesses
+}
+
+/// Structured export result with all metadata, bitrates, and warnings.
+#[non_exhaustive]
 pub struct ExportReport {
     pub output_path: PathBuf,
     pub duration_seconds: f64,
@@ -994,20 +1031,57 @@ pub struct ExportReport {
     pub file_size_bytes: u64,
     pub video_bitrate: f64,
     pub audio_bitrate: f64,
+    pub width: u32,
+    pub height: u32,
+    pub video_codec: String,
+    pub audio_codec: String,
+    pub container: String,
+    pub total_duration_ms: u64,
+    pub stage_timings: IndexMap<String, u64>,
+    pub memory_peak_bytes: Option<u64>,
+    pub timestamp: String,
+    pub warnings: Vec<String>,
+}
+
+/// Pipeline state machine.
+pub enum ExportState {
+    Idle,
+    Encoding,
+    Finalizing,
+    Verified,
+    Done,
+    Cancelled,
+    Error,
 }
 ```
 
 **Internal API:**
 ```rust
-fn verify_output(path: &Path, expected: &RenderConfig) -> Result<()>;
-fn write_sidecar(path: &Path, aitl: &Project) -> Result<()>;
-fn write_log(path: &Path, report: &ExportReport) -> Result<()>;
+fn verify_output(path: &Path) -> Result<OutputInfo>;
+fn verify_output_with_config(path: &Path, expected: &ExportConfig) -> Result<OutputInfo>;
+fn write_aitl_sidecar(output_path: &Path, aitl_path: &Path) -> Result<PathBuf>;
+fn write_render_log(output_path: &Path, report: &RenderReport) -> Result<PathBuf>;
+pub struct OutputInfo {
+    pub duration_secs: f64,
+    pub width: u32,
+    pub height: u32,
+    pub frame_count: u64,
+    pub codec: String,
+    pub audio_codec: String,
+    pub audio_sample_rate: u32,
+    pub audio_channels: u32,
+    pub file_size_bytes: u64,
+}
 ```
+
+**Pipeline stages (when called from CLI):**
+Parse → Schedule → Export → Encode → Mux → Verify → Sidecar → Report
 
 **Future Extensions:**
 - Thumbnail generation from key frames
 - Chapter marker embedding
 - Custom metadata embedding (XMTP)
+- Parallel segment encoding
 
 ---
 
@@ -1154,7 +1228,7 @@ logger = DocShortLogger.get_logger("module_name")
 
 ## 22. Testing
 
-**Language:** Python, Rust, C++  
+**Language:** Python, Rust  
 **Layer:** Foundation  
 
 **Purpose:** Provide test infrastructure for all modules.
@@ -1162,7 +1236,7 @@ logger = DocShortLogger.get_logger("module_name")
 **Responsibilities:**
 - Python: pytest with fixture generators for sample AITL documents
 - Rust: integration tests that render known AITL documents and compare output checksums
-- C++: Google Test for audio and FFmpeg engine
+- Rust: architecture compliance tests (no `unsafe`, no `unwrap()` in production code)
 - Golden-file tests for renderer output
 
 **Golden File Testing (Rust):**

@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-26 (Sprint 7 — TASK-027 Subtitle Engine M1 COMPLETE)
+**Last Updated:** 2026-07-28 (Sprint 7 — TASK-030 COMPLETE)
 
 ---
 
@@ -52,9 +52,9 @@
 
 | Component | Status | Task | Notes |
 |---|---|---|---|
-| Audio Engine (C++) | ⬜️ Pending | TASK-028 | FFmpeg libs required |
-| FFmpeg Engine (C++) | ⬜️ Pending | TASK-029 | FFmpeg libs required |
-| Exporter | ⬜️ Pending | TASK-030 | Depends on Audio, FFmpeg engines |
+| Audio Engine (Rust, FFmpeg subprocess) | ✅ Complete | TASK-028 | FFmpeg subprocess — 392 tests, all milestones M1-M5 |
+| FFmpeg Engine (Rust, FFmpeg subprocess) | ✅ Complete | TASK-029 | FFmpeg subprocess — 255 tests, multi-codec/multi-container |
+| Exporter | ✅ Complete | TASK-030 | M3: 7 test files, 59 integration tests. M4: CLI integration, ExportConfig bridge, ExportReport, 10-stage progress reporting. M5: Drop safety, timeout, Criterion benchmarks, stress/concurrency tests, architecture compliance. **TASK-030 COMPLETE** (255 unit + 96 integration = 351 total) |
 
 ## Phase 5: Integration & Polish (Sprints 8–9)
 
