@@ -175,7 +175,7 @@ class TimingCalculator:
             if track.kind == TRACK_KIND_CAPTION:
                 _assign_caption_timing(track, frame_rate)
             elif track.kind == TRACK_KIND_AUDIO:
-                _assign_narration_timing(track, scene_duration_ticks, frame_rate)
+                _assign_audio_timing(track, scene_duration_ticks, frame_rate)
             elif track.kind == TRACK_KIND_EFFECTS:
                 _assign_effects_timing(track, shot_timing)
 
@@ -387,31 +387,35 @@ def _assign_sequential_video_timing(
 
 
 # ===================================================================
-# Internal helpers — narration timing
+# Internal helpers — audio timing
 # ===================================================================
 
 
-def _assign_narration_timing(
+def _assign_audio_timing(
     track: Track,
     scene_duration_ticks: int,
     frame_rate: int,
 ) -> None:
-    """Assign ``timeline_range`` to narration clips.
+    """Assign ``timeline_range`` to narration and music clips.
 
-    For ``NarrationClip`` segments, timing spans the full scene
-    duration.  All narration clips share the same start/end time,
-    which equals the scene duration.  This matches the documentary
-    narration pattern where narration underlies the entire scene.
+    For ``NarrationClip`` and ``MusicClip`` segments, timing spans the
+    full scene duration.  All narration clips share the same start/end
+    time, which equals the scene duration.  This matches the
+    documentary narration pattern where narration underlies the entire
+    scene, and the music bed that accompanies it.
+
+    Segments that already carry a ``timeline_range`` keep their
+    existing timing (music/SFX clips may be pre-timed).
 
     The *scene_duration_ticks* parameter is computed externally from
-    video tracks to avoid circular dependency (narration depends on
-    scene duration, scene duration depends on tracks).
+    video tracks to avoid circular dependency (audio depends on scene
+    duration, scene duration depends on tracks).
 
     """
-    from docshort.timeline.models import NarrationClip
+    from docshort.timeline.models import MusicClip, NarrationClip
 
     for seg in track.segments:
-        if isinstance(seg, NarrationClip):
+        if isinstance(seg, (NarrationClip, MusicClip)) and seg.timeline_range is None:
             seg.timeline_range = _make_range(
                 0,
                 scene_duration_ticks,

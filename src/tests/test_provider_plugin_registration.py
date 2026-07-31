@@ -580,7 +580,8 @@ class TestProviderEndToEnd:
         m2 = PluginManager()
 
         discovered = m1.discover_from(PROVIDERS_DIR)
-        m1.register(discovered[0])
+        pexels_meta = [m for m in discovered if m.id == PEXELS_PROVIDER_ID]
+        m1.register(pexels_meta[0])
         m1.load(PEXELS_PROVIDER_ID)
 
         # m2 should be empty

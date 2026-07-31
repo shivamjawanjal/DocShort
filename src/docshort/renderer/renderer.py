@@ -337,6 +337,14 @@ class Renderer:
             request,
         )
 
+        # Emit internal render telemetry (log-based, never leaves process)
+        from docshort.telemetry import emit_metric
+
+        emit_metric("rendering.duration_ms", elapsed * 1000.0)
+        total_frames: int = provider_result.total_frames or 0
+        if elapsed > 0.0 and total_frames > 0:
+            emit_metric("renderer.fps", total_frames / elapsed, unit="fps")
+
         return RendererResult(
             success=provider_result.success,
             output_path=provider_result.output_path,

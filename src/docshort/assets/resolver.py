@@ -29,6 +29,7 @@ from docshort.assets.exceptions import (
 from docshort.assets.types import ResolverProtocol
 from docshort.assets.validator import validate_uri_scheme
 from docshort.cache import Cache, compute_cache_key
+from docshort.telemetry import track
 
 if TYPE_CHECKING:
     from docshort.project.context import ProjectContext
@@ -181,6 +182,7 @@ class RemoteResolver:
         # 4. Download on miss
         return self._download_and_cache(after_scheme, cache_key, ext)
 
+    @track("assets.download_ms")
     def _download_and_cache(self, url: str, cache_key: str, ext: str) -> Path:
         """Download *url*, store in the remote directory, and cache the path.
 

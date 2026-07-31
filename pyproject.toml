@@ -7,10 +7,10 @@ name = "docshort"
 version = "0.1.0"
 description = "Generate documentary-style short videos from a single topic using AI"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.10"
 authors = [
-    { name = "Shivam Jawanjal", email = "shivam@example.com" },
+    { name = "Shivam Jawanjal" },
 ]
 
 dependencies = [

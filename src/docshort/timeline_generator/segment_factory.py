@@ -23,6 +23,7 @@ Segment Mapping Rules:
 
     ``ShotPlan``           → ``VideoClip`` or ``ImageClip``
     ``NarrationPlan``      → ``NarrationClip``
+    ``MusicPlan``          → ``MusicClip``
     ``SubtitlePlan``       → ``CaptionSegment`` or ``SubtitleSegment``
 
 Timeline Ranges:
@@ -56,7 +57,9 @@ from docshort.timeline.models import (
     Effect,
     EffectSegment,
     ImageClip,
+    MusicClip,
     NarrationClip,
+    RationalTime,
     Scene,
     SubtitleSegment,
     VideoClip,
@@ -67,6 +70,7 @@ from docshort.timeline_generator.exceptions import (
     TimelineGeneratorPlanningError,
 )
 from docshort.timeline_generator.planning_models import (
+    MusicPlan,
     NarrationPlan,
     ScenePlan,
     ShotPlan,
@@ -90,6 +94,7 @@ class SegmentFactory:
 
         - ``ShotPlan``       → ``VideoClip`` or ``ImageClip``
         - ``NarrationPlan``  → ``NarrationClip``
+        - ``MusicPlan``      → ``MusicClip``
         - ``SubtitlePlan``   → ``CaptionSegment`` or ``SubtitleSegment``
 
     All segments are created with ``timeline_range=None``.
@@ -288,14 +293,24 @@ def _populate_audio_tracks(
     tracks: list[Any],
     scene_plan: ScenePlan,
 ) -> None:
-    """Append narration clips for ``NarrationPlan``."""
-    audio_track = _find_track(tracks, TRACK_KIND_AUDIO)
-    if audio_track is None:
+    """Append narration and music clips for the scene plan.
+
+    Narration lands on the first audio track; music lands on its own
+    audio track when one was allocated (see ``TrackAllocator``) so
+    both can span the scene without overlapping.
+    """
+    audio_tracks = [t for t in tracks if t.kind == TRACK_KIND_AUDIO]
+    if not audio_tracks:
         return
 
     if scene_plan.narration is not None:
         segment = _create_narration_clip(scene_plan.narration)
-        audio_track.segments.append(segment)
+        audio_tracks[0].segments.append(segment)
+
+    if scene_plan.music is not None and scene_plan.music.asset is not None:
+        music_segment = _create_music_clip(scene_plan.music)
+        music_track = audio_tracks[1] if len(audio_tracks) > 1 else audio_tracks[0]
+        music_track.segments.append(music_segment)
 
 
 def _create_narration_clip(narration: NarrationPlan) -> NarrationClip:
@@ -313,6 +328,33 @@ def _create_narration_clip(narration: NarrationPlan) -> NarrationClip:
         asset_id=asset_id,
         voice=narration.voice_id,
         volume=narration.volume,
+        metadata=metadata if metadata else None,
+    )
+
+
+def _create_music_clip(music: MusicPlan) -> MusicClip:
+    """Create a ``MusicClip`` from a ``MusicPlan``.
+
+    ``MusicPlan.asset`` is set by the Timeline Generator music step
+    after a successful search and registration; segments are only
+    created when it is present.
+    """
+    assert music.asset is not None  # guarded by caller
+    asset_id = music.asset.asset_id
+    metadata = _build_segment_metadata(
+        "MusicClip",
+        asset_id,
+        music.metadata,
+    )
+
+    return MusicClip(
+        id=generate_id(),
+        name=asset_id,
+        asset_id=asset_id,
+        volume=music.volume,
+        duck_groups=["narration"] if music.duck else None,
+        fade_in=RationalTime(value=round(music.fade_in * 1000), rate=1000),
+        fade_out=RationalTime(value=round(music.fade_out * 1000), rate=1000),
         metadata=metadata if metadata else None,
     )
 

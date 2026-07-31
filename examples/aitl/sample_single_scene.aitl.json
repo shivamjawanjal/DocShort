@@ -1,0 +1,85 @@
+{
+  "aitl_schema": "Project.1",
+  "metadata": {
+    "topic": "The Water Cycle",
+    "duration": 8,
+    "tone": "educational",
+    "style": "minimal"
+  },
+  "timeline": {
+    "scenes": [
+      {
+        "id": "scene-001",
+        "time_range": {
+          "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+          "duration": { "aitl_schema": "RationalTime.1", "value": 192, "rate": 24 }
+        },
+        "tracks": [
+          {
+            "id": "video-001",
+            "track_type": "video",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 192, "rate": 24 }
+                },
+                "clip": {
+                  "asset_ref": "img-rain",
+                  "effects": [
+                    { "effect_type": "brightness", "params": { "amount": 1.1 } },
+                    { "effect_type": "saturate", "params": { "amount": 1.2 } }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "audio-001",
+            "track_type": "audio",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 192, "rate": 24 }
+                },
+                "clip": { "asset_ref": "narration-water-cycle" }
+              }
+            ]
+          },
+          {
+            "id": "caption-001",
+            "track_type": "caption",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 192, "rate": 24 }
+                },
+                "caption": { "text": "Water moves through evaporation, condensation, and precipitation." }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "assets": {
+    "img-rain": {
+      "type": "image",
+      "source": "remote",
+      "url": "https://images.pexels.com/photos/rain/example.jpg"
+    },
+    "narration-water-cycle": {
+      "type": "audio",
+      "source": "generated",
+      "url": "local://assets/audio/narration-water-cycle.wav"
+    }
+  },
+  "render": {
+    "resolution": { "width": 1280, "height": 720 },
+    "fps": 24,
+    "video_codec": "h264",
+    "audio_codec": "aac"
+  }
+}

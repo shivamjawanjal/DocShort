@@ -56,14 +56,21 @@ from docshort.timeline.exceptions import (
 from docshort.timeline.models import (
     Animation,
     CameraMotion,
+    CaptionSegment,
     Effect,
+    ImageClip,
+    MusicClip,
+    NarrationClip,
     RationalTime,
     Scene,
+    SFXClip,
+    SubtitleSegment,
     Timeline,
     TimeRange,
     Track,
     Transform,
     Transition,
+    VideoClip,
     _segment_from_dict,
 )
 
@@ -497,6 +504,144 @@ def timeline_to_dict(timeline: Timeline) -> dict[str, Any]:
 
     """
     return aitl_timeline_to_dict(timeline)
+
+
+# ---------------------------------------------------------------------------
+# AITL Project.1 document (Rust renderer wire format)
+# ---------------------------------------------------------------------------
+
+_AITL_PROJECT_SCHEMA = "Project.1"
+
+# Segment types that carry an asset reference on the Project.1 wire format.
+_CLIP_SEGMENT_TYPES: tuple[type[Any], ...] = (
+    VideoClip,
+    ImageClip,
+    NarrationClip,
+    MusicClip,
+    SFXClip,
+)
+
+# Segment types that carry caption text on the Project.1 wire format.
+_CAPTION_SEGMENT_TYPES: tuple[type[Any], ...] = (
+    CaptionSegment,
+    SubtitleSegment,
+)
+
+
+def _project_rt(rt: RationalTime) -> dict[str, Any]:
+    """Serialize a ``RationalTime`` for Project.1 (floating seconds)."""
+    return {"value": float(rt.value), "rate": float(rt.rate)}
+
+
+def _project_time_range(
+    start_time: RationalTime | None,
+    duration: RationalTime | None,
+    segments: list[Any] | None = None,
+) -> dict[str, Any]:
+    """Serialize a scene/segment time range, deriving from segments if absent."""
+    if start_time is None or duration is None:
+        starts: list[float] = []
+        ends: list[float] = []
+        for seg in segments or []:
+            tr = getattr(seg, "timeline_range", None)
+            if tr is None:
+                continue
+            start_secs = tr.start_time.value / tr.start_time.rate
+            starts.append(start_secs)
+            ends.append(start_secs + tr.duration.value / tr.duration.rate)
+        if start_time is None:
+            start_secs = min(starts) if starts else 0.0
+            start_time = RationalTime(value=int(start_secs), rate=1)
+        if duration is None:
+            duration_secs = (max(ends) if ends else 0.0) - (min(starts) if starts else 0.0)
+            duration = RationalTime(value=int(duration_secs), rate=1)
+    return {
+        "start_time": _project_rt(start_time),
+        "duration": _project_rt(duration),
+    }
+
+
+def _segment_to_project(segment: Any) -> dict[str, Any]:
+    """Serialize a timeline segment to its Project.1 representation."""
+    tr = getattr(segment, "timeline_range", None)
+    if tr is not None:
+        time_range: dict[str, Any] = {
+            "start_time": _project_rt(tr.start_time),
+            "duration": _project_rt(tr.duration),
+        }
+    else:
+        time_range = _project_time_range(None, None, [segment])
+    d: dict[str, Any] = {"time_range": time_range}
+    if isinstance(segment, _CLIP_SEGMENT_TYPES):
+        asset_id = getattr(segment, "asset_id", "") or ""
+        # ponytail: camera-motion presets are not synthesized into Project.1
+        # keyframes — the renderer applies default static framing.
+        if asset_id:
+            d["clip"] = {"asset_ref": asset_id}
+    elif isinstance(segment, _CAPTION_SEGMENT_TYPES):
+        d["caption"] = {"text": getattr(segment, "text", "") or ""}
+    effects = getattr(segment, "effects", None) or []
+    if effects:
+        d["effects"] = [
+            {
+                "effect_type": effect.effect_type,
+                "params": dict(effect.parameters or {}),
+            }
+            for effect in effects
+        ]
+    return d
+
+
+def _track_to_project(track: Track) -> dict[str, Any]:
+    """Serialize a timeline track to its Project.1 representation."""
+    d: dict[str, Any] = {
+        "id": track.id,
+        "track_type": track.kind,
+        "segments": [_segment_to_project(seg) for seg in track.segments],
+    }
+    # ponytail: track-level effects are not representable in Project.1 —
+    # only segment-level effects are.
+    return d
+
+
+def _scene_to_project(scene: Scene) -> dict[str, Any]:
+    """Serialize a timeline scene to its Project.1 representation."""
+    d: dict[str, Any] = {
+        "id": scene.id,
+        "time_range": _project_time_range(
+            scene.start_time,
+            scene.duration,
+            [seg for trk in scene.tracks for seg in trk.segments],
+        ),
+        "tracks": [_track_to_project(trk) for trk in scene.tracks],
+    }
+    if scene.name:
+        d["name"] = scene.name
+    return d
+
+
+def aitl_project_to_dict(timeline: Timeline) -> dict[str, Any]:
+    """Serialize a ``Timeline`` to an AITL ``Project.1`` document.
+
+    The Rust renderer consumes ``Project.1`` documents
+    (``renderer-core::project::Project``): the timeline is wrapped under a
+    ``timeline`` key and tracks/segments use Project.1 field names
+    (``track_type``, ``time_range``, ``clip.asset_ref``).
+
+    Args:
+        timeline: The ``Timeline`` instance to serialize.
+
+    Returns:
+        A dict matching the Project.1 wire format.
+
+    """
+    doc: dict[str, Any] = {
+        "aitl_schema": _AITL_PROJECT_SCHEMA,
+        "timeline": {"scenes": [_scene_to_project(sc) for sc in timeline.scenes]},
+    }
+    if timeline.metadata is not None:
+        doc["metadata"] = dict(timeline.metadata)
+    return doc
 
 
 def timeline_from_dict(data: dict[str, Any]) -> Timeline:

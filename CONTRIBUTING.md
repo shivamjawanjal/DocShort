@@ -14,7 +14,7 @@ This project adheres to a [Code of Conduct](CODE_OF_CONDUCT.md). By participatin
 
 1. Read the [README](README.md) and [ARCHITECTURE](ARCHITECTURE.md) for context.
 2. Check [TASK_QUEUE.md](TASK_QUEUE.md) for open tasks.
-3. Set up your development environment (see [engineering/DEV_SETUP.md](engineering/DEV_SETUP.md) if it exists).
+3. Set up your development environment (see [engineering/DEV_SETUP.md](engineering/DEV_SETUP.md)).
 4. Fork the repository and create a feature branch.
 
 ---
@@ -24,13 +24,18 @@ This project adheres to a [Code of Conduct](CODE_OF_CONDUCT.md). By participatin
 | Branch | Purpose |
 |---|---|
 | `master` | Production-ready, released code |
-| `develop` | Integration branch for features |
+| `develop` | Reserved integration branch (planned, not active) |
 | `feature/<name>` | Individual feature work |
 | `fix/<name>` | Bug fixes |
 | `docs/<name>` | Documentation changes |
 | `chore/<name>` | Tooling, CI, config changes |
 
-Branches merge into `develop`, which merges into `master` at release time.
+Branches merge into `master` (the only long-lived branch). `develop` is reserved for a
+future integration branch and is not active yet.
+
+> **Release Freeze:** when the repository is under a release freeze
+> (`docs/releases/RELEASE_FREEZE.md`), only critical bug fixes, documentation fixes,
+> regression fixes, security fixes, and release-blocking packaging changes are accepted.
 
 ---
 
@@ -47,7 +52,7 @@ Use conventional commits:
 **Types:** `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`, `perf`, `style`
 
 **Examples:**
-- `feat(cli): add --topic flag for script generation`
+- `feat(cli): add --prompt flag for script generation`
 - `fix(renderer): correct frame offset in ken-burns interpolation`
 - `docs(architecture): update module dependency diagram`
 
@@ -55,7 +60,7 @@ Use conventional commits:
 
 ## Pull Request Process
 
-1. Create a PR from your branch into `develop`.
+1. Create a PR from your branch into `master`.
 2. Fill out the [PR template](.github/PULL_REQUEST_TEMPLATE.md).
 3. Ensure all CI checks pass (lint, typecheck, tests).
 4. Request review from at least one maintainer.

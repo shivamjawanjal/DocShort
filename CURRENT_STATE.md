@@ -1,9 +1,9 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.2.0
+**Version:** 0.1.0-rc1 (release candidate — freeze active)
 **Sprint:** 9
-**Milestone:** TASK-040 Readiness Audit — COMPLETE
-**TASK-030, TASK-031, TASK-032 M1, TASK-035, TASK-036, TASK-037, TASK-038 M1-M5, TASK-039, TASK-040 — COMPLETE**
+**Milestone:** TASK-044 Release Freeze & Version Tag (v0.1.0-rc1) — COMPLETE
+**TASK-030, TASK-031, TASK-032 M1, TASK-035, TASK-036, TASK-037, TASK-038 M1-M5, TASK-039, TASK-040, TASK-041, TASK-042, TASK-043, TASK-044 — COMPLETE**
 
 ## Completed
 
@@ -88,17 +88,21 @@
 
 ## Current Task
 
-TASK-038 M1 — COMPLETE. Compositor wired into renderer-cli pipeline, replacing black frames with per-scene colored background output.
+TASK-043 — COMPLETE. Release hardening: golden E2E test, log-based telemetry, benchmark + release gate scripts. DocShort v0.1.0 release candidate.
 
-`cmd_generate()` function with:
-- LLM provider auto-detection (OPENAI_API_KEY â†’ OpenAIProvider â†’ Ollama â†’ Gemini â†’ error)
-- `WorkflowEngine.execute()` dispatch (never directly invokes downstream modules)
-- Progress callback with real-time status updates
-- SIGINT handler (exit code 130)
-- JSON or human-readable output
-- Full error handling with exit codes (0, 1, 2, 3, 130)
+**M1 — Golden E2E test** (`src/tests/test_golden_e2e.py`): drives the full pipeline (AIDirector → ScriptGenerator → ScenePlanner → TimelineGenerator → WorkflowEngine → real Rust `docshort-renderer` binary) and verifies the MP4 with `ffprobe` (h264 video + aac audio, sane duration) plus deterministic stream metadata across two identical renders. Skips cleanly when the binary or `ffprobe` is missing. It immediately caught 3 real production bugs:
 
-11 tests covering: help text, error paths (missing prompt, missing LLM provider), successful generation (JSON, human, custom args, provider from env), workflow failure, cancellation (SIGINT, cancelled flag).
+1. `_check_asset_reference` compared `str(status).upper() != "READY"` — on Python 3.11+ `str(AssetStatus.READY)` is `"AssetStatus.READY"`, so every real asset failed. Fixed to compare the enum with a legacy plain-string fallback.
+2. Python emitted `Timeline.1` AITL but the Rust renderer parses `Project.1` — the FINALIZING render failed at IPC with "Invalid state transition: completed → failed". Added `aitl_project_to_dict()` (Project.1 converter) in `timeline/serializer.py` and switched the engine to it. Camera-motion presets / track-level effects dropped (`ponytail:` noted) — renderer applies default static framing.
+3. `renderer_process.communicate()` did `COMPLETED → FAILED`, an invalid state transition, masking the real renderer error. Now transitions to FAILED (valid) on non-zero return codes.
+
+**M3 — Telemetry** (`src/docshort/telemetry.py`): log-based only (no storage/shipping) — `emit_metric`, `timed_emit`, `track` emit structured `docshort.telemetry` log lines with `extra={metric, value, unit, labels}`. Hooks: workflow duration + cache hits/misses, narration duration, music step, asset resolution, render duration + fps. 6 tests.
+
+**M4/M2 — Gates**:
+- `scripts/benchmark_gate.py` — Python perf thresholds (100 scenes < 2s, 500 scenes < 10s) + optional Rust Criterion smoke (`--rust`).
+- `scripts/release_check.py` — fresh-venv install → `docshort version` == 0.1.0 → expected subcommands → renderer binary discovery. PASSED.
+
+Full suite: 9,445 passed / 1 skipped / 0 failed. ruff, mypy --strict clean on changed files. Release report: `docs/reports/TASK-043_RELEASE_REPORT.md`.
 
 ## Previously Completed
 
@@ -108,6 +112,12 @@ TASK-038 M1 — COMPLETE. Compositor wired into renderer-cli pipeline, replacing
 - TASK-036: Multi-provider asset orchestration — AssetSearchService, RankingEngine, pexels_adapter, concurrent search.
 - TASK-037: Multi-provider asset expansion — UnsplashProvider, PixabayProvider, metadata normalization, health tracking, fallback.
 - TASK-038 M1: Wire compositor into CLI pipeline — per-scene colored frames instead of black.
+- TASK-038 M2-M5: Wire image loading/camera motion, effects, subtitles, and synchronized audio into the CLI pipeline.
+- TASK-039: `docshort generate` end-to-end MP4 — L1/L2/L4 closed, narration synthesized in FINALIZING, duck determinism fix.
+- TASK-040: Readiness Audit — architecture 8.0 / pipeline 7.5 / release readiness 6.0; 36 pre-existing failures + 5 ruff D104 errors identified.
+- TASK-042: Debt hardening — 36 failures fixed (9,384 passed), 5 D104 resolved, 5 mypy errors fixed, dead config audited; health 8.9/10.
+- TASK-041: Music source + `MusicClip` producer — Freesound via existing provider infra, deterministic ids, per-scene degradation, track allocator overlap fix.
+- TASK-043: Release hardening — golden E2E (real renderer MP4, 3 production bugs fixed), log telemetry, benchmark/release gates; 9,445 passed; v0.1.0 release candidate.
 
 ## Current Sprint
 Sprint 9
@@ -160,30 +170,41 @@ Completed:
 âœ… **TASK-036 — Multi-Provider Asset Orchestration — COMPLETE**
 âœ… **TASK-037 — Multi-Provider Asset Expansion — COMPLETE**
 âœ… **TASK-038 M1 — Wire Compositor into CLI Pipeline — COMPLETE**
+âœ… **TASK-038 M2 — Wire Image Loading & Camera Motion into CLI Pipeline — COMPLETE**
+âœ… **TASK-038 M3 — Wire Effects into CLI Pipeline — COMPLETE**
+âœ… **TASK-038 M4 — Wire Subtitles into CLI Pipeline — COMPLETE**
+âœ… **TASK-038 M5 — Wire Audio into CLI Pipeline — COMPLETE**
+âœ… **TASK-039 — `docshort generate` End-to-End MP4 — COMPLETE**
+âœ… **TASK-040 — Readiness Audit — COMPLETE**
+âœ… **TASK-042 — Debt Hardening & Stabilization — COMPLETE**
+âœ… **TASK-041 — Music Source + MusicClip Producer (L3 closed) — COMPLETE**
+âœ… **TASK-043 — Release Hardening (golden E2E, telemetry, benchmark/release gates) — COMPLETE**
 
 ## Next Tasks
 
 | Task | Module | Sprint | Priority | Dependencies |
 |---|---|---|---|---|
-| TASK-041 | Music source + `MusicClip` producer (close L3) | Assets / Timeline Generator | High | TASK-040 |
-| TASK-042 | Debt hardening: 36 Python test failures, ruff D104 stubs, dead config, docs sync | Cross-cutting | High | TASK-040 |
-| TASK-043 | Release hardening: golden E2E test, telemetry, benchmark CI gate | Cross-cutting | Medium | TASK-041, TASK-042 |
+| TASK-032 M2+ | Golden-file render tests | Renderer | Medium | TASK-038 M5 |
+| TASK-034 | CLI polish (progress bars, colors) | CLI | Low | TASK-032 M1 |
+| TASK-044 / TASK-045 | `docshort serve` HTTP API / `docshort batch` (deferred) | Cross-cutting | Low | — |
 
 ## Platform Statistics
 
 | Metric | Value |
 |---|---|
-| Python source files | ~160+ |
-| Python test files | 128 |
-| Python tests | 9,385 (9,384 passed + 1 skipped; 0 failures) |
+| Python source files | ~165+ |
+| Python test files | 133 |
+| Python tests | 9,446 (9,445 passed + 1 skipped; 0 failures) |
 | Python test pass rate | 100% of run (1 skipped: optional-dep guard) |
 | Rust source files | 12 crates (renderer-core, cli, timeline, image, motion, camera, compositor, effects, subtitle, audio, encoder, exporter) |
 | Rust tests | ~3,300 + doc-tests + benchmarks |
 | Rust test pass rate | 100% |
-| Lint (ruff) | All checks passed (TASK-042 removed the 4 empty stub packages; root `__init__.py` docstring added) |
+| Lint (ruff) | All checks passed |
 | Lint (clippy) | All checks passed |
 | Format (rustfmt) | All formatted |
 | Type check (mypy --strict) | 0 errors |
+| Release gates | `scripts/release_check.py` PASSED (clean-venv install, version 0.1.0, subcommands, renderer binary) |
+| Benchmark gates | `scripts/benchmark_gate.py` PASSED (100 scenes < 2s, 500 scenes < 10s) |
 | Architecture health | 8.0/10 (TASK-040 audit); 88/100 (CTO Audit v1) |
 | Language | Python 3.10+ / Rust 2021 edition |
 | Modules | 24 defined, 21 active Python module directories + 12 Rust crates |
@@ -192,8 +213,10 @@ Completed:
 
 - FFmpeg pipe encoding error on Windows (exit code -22, "The pipe has been ended.") — tests handle gracefully
 - `narration/providers/kokoro_provider.py` requires `numpy` (optional dependency); `test_narration_kokoro_provider.py` requires `--ignore` in this environment
-- Music (L3): no music source or `MusicClip` producer anywhere — only missing PRD feature (TASK-041)
+- Music queries derive from scene names (naive heuristic, `ponytail:` comment in `music_step.py`) — ScenePlanner will later emit explicit `MusicPlan.query`; config section `assets.stock_source_config.freesound.api_key` is unwired for music searches (env `FREESOUND_API_KEY` works)
 - Config surface has unwired sections (`render.*`, `cache.*`, `ai.api_endpoint`/`max_retries`/`timeout_seconds`, `assets.search.*`, `assets.stock_sources`/`stock_source_config`/`max_resolution`/`fallback_to_sd`/`supported_mime_types`, `project.output_dir`) — spec-declared, zero consumers, classified in TASK-042 report
+- Project.1 converter drops Python `CameraMotion` presets and track-level effects (`ponytail:` comments in `timeline/serializer.py`) — renderer applies default static framing
+- `python -m docshort` works; console script `docshort` requires `pip install` (editable install adds it to PATH)
 
 ## Blocked
 

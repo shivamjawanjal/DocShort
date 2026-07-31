@@ -22,11 +22,13 @@ Module Layout::
     ├── pexels_adapter.py      # Pexels -> AssetProviderProtocol adapter
     ├── unsplash_adapter.py    # Unsplash -> AssetProviderProtocol adapter
     ├── pixabay_adapter.py     # Pixabay -> AssetProviderProtocol adapter
+    ├── freesound_adapter.py   # Freesound -> AssetProviderProtocol adapter
     ├── ranking_engine.py      # Deterministic ranking engine
     ├── health.py              # Provider health metrics
     └── service.py             # AssetSearchService orchestration
 """
 
+from docshort.assets.search.freesound_adapter import FreesoundProviderAdapter
 from docshort.assets.search.health import ProviderHealthData, ProviderHealthTracker
 from docshort.assets.search.models import AssetSearchResult, RankingConfig, SearchQuery
 from docshort.assets.search.provider_protocol import AssetProviderProtocol
@@ -38,6 +40,7 @@ __all__ = [
     "AssetSearchError",
     "AssetSearchResult",
     "AssetSearchService",
+    "FreesoundProviderAdapter",
     "ProviderHealthData",
     "ProviderHealthTracker",
     "RankingConfig",

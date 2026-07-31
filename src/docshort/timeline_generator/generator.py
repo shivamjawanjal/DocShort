@@ -73,6 +73,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING, Any
 
+from docshort.assets.types import AssetStatus
 from docshort.cache import Cache
 from docshort.timeline.models import RationalTime
 from docshort.timeline_generator.exceptions import (
@@ -111,6 +112,7 @@ from docshort.timeline_generator.validator import validate_plan
 if TYPE_CHECKING:
     from docshort.assets.manager import AssetManager
     from docshort.config.models import Config
+    from docshort.timeline_generator.music_step import MusicSearchService
 
 __all__: list[str] = [
     "TimelineGenerator",
@@ -163,7 +165,6 @@ class TimelineGenerator:
         print(result.timeline)
 
         # With cache:
-        from docshort.cache import Cache
         cache = Cache(max_items=100)
         generator = TimelineGenerator(
             asset_manager=am, config=cfg, cache=cache,
@@ -178,6 +179,7 @@ class TimelineGenerator:
         asset_manager: AssetManager,
         config: Config,
         cache: Cache | None = None,
+        music_search_service: MusicSearchService | None = None,
     ) -> None:
         """Initialise the Timeline Generator.
 
@@ -187,6 +189,10 @@ class TimelineGenerator:
             config: Platform configuration for default values.
             cache: Optional ``Cache`` instance for result caching.
                 When ``None``, caching is disabled.
+            music_search_service: Optional music search service
+                (TASK-041).  When provided, ``generate()`` attaches
+                background music to narrated scenes before assembly.
+                When ``None``, generation is narration-only.
 
         Raises:
             TimelineGeneratorConfigurationError: If required
@@ -207,6 +213,7 @@ class TimelineGenerator:
         self._asset_manager = asset_manager
         self._config = config
         self._cache: Cache | None = cache
+        self._music_search_service: MusicSearchService | None = music_search_service
 
     # ------------------------------------------------------------------
     # 1. generate() — full timeline generation
@@ -234,6 +241,16 @@ class TimelineGenerator:
             hit the result is deep-copied and returned without calling
             ``TimelineBuilder`` or any validation logic.  On success
             the result is stored in the cache.
+
+        Music step (TASK-041):
+
+            When a music search service was supplied to the
+            constructor, narrated scenes that lack a resolved
+            ``MusicPlan`` are searched for background music and the
+            selected tracks are registered through the Asset Manager.
+            Scenes without narration, scenes that already have a
+            resolved music asset, and scenes where no suitable track
+            is found are left narration-only.
 
         Args:
             project_plan: Project-wide planning information including
@@ -273,6 +290,14 @@ class TimelineGenerator:
 
         # -- Validate inputs (fail-fast) -----------------------------------
         _validate_generate_inputs(project_plan, story_plan)
+
+        # -- Music step: attach background music to narrated scenes ---------
+        if self._music_search_service is not None:
+            story_plan = _attach_music(
+                story_plan=story_plan,
+                asset_manager=self._asset_manager,
+                music_search=self._music_search_service,
+            )
 
         # -- Validate asset references --------------------------------------
         _validate_asset_references(
@@ -617,6 +642,9 @@ class TimelineGenerator:
             - ``story_plan.title``
             - ``story_plan.target_duration_seconds``
             - ``story_plan.metadata``
+            - ``music_search_active`` (whether a music search service
+              is configured — keeps music and narration-only results
+              in separate cache entries)
 
         Args:
             project_plan: Project-wide planning information.
@@ -626,9 +654,10 @@ class TimelineGenerator:
             A 64-character hex string (SHA-256 digest).
 
         """
-        serialised: list[dict[str, Any]] = [
+        serialised: list[dict[str, Any] | bool] = [
             dataclasses.asdict(project_plan),
             dataclasses.asdict(story_plan),
+            self._music_search_service is not None,
         ]
         input_str: str = json.dumps(
             serialised,
@@ -674,6 +703,18 @@ def _validate_generate_inputs(
         )
 
 
+def _attach_music(
+    *,
+    story_plan: StoryPlan,
+    asset_manager: AssetManager,
+    music_search: MusicSearchService,
+) -> StoryPlan:
+    """Attach background music plans to narrated scenes (TASK-041)."""
+    from docshort.timeline_generator.music_step import attach_music_plans
+
+    return attach_music_plans(story_plan, asset_manager, music_search)
+
+
 def _validate_asset_references(
     *,
     story_plan: StoryPlan,
@@ -712,6 +753,10 @@ def _collect_asset_references(story_plan: StoryPlan) -> list[AssetReference]:
         if scene_plan.narration is not None:
             refs.append(scene_plan.narration.asset)
 
+        # Music (TASK-041)
+        if scene_plan.music is not None and scene_plan.music.asset is not None:
+            refs.append(scene_plan.music.asset)
+
     return refs
 
 
@@ -738,9 +783,10 @@ def _check_asset_reference(
             asset_id=ref.asset_id,
         )
 
-    # Check that the asset is in a usable state.
+    # Check that the asset is in a usable state. Accept both the
+    # AssetStatus enum and legacy plain-string statuses ("READY").
     status = getattr(asset_entry, "status", None)
-    if status is not None and str(status).upper() != "READY":
+    if status is not None and status != AssetStatus.READY and str(status).upper() != "READY":
         raise TimelineGeneratorAssetError(
             message=(f"Asset '{ref.asset_id}' is not in READY state (current: {status})"),
             stage=_STAGE,
@@ -824,11 +870,15 @@ def _build_scene_preview(scene_plan: ScenePlan, rate: int) -> ScenePreview:
     estimated_ticks = _estimate_scene_ticks(scene_plan, rate)
     estimated_duration = RationalTime(value=estimated_ticks, rate=rate)
 
-    # Count segments: 1 per shot + 1 for narration + N for subtitles.
+    # Count segments: 1 per shot + 1 for narration + 1 for music
+    # + N for subtitles.
     shot_count = len(scene_plan.shot_plans)
     segment_count = shot_count
 
     if scene_plan.narration is not None:
+        segment_count += 1
+
+    if scene_plan.music is not None:
         segment_count += 1
 
     segment_count += len(scene_plan.subtitle_plans)
@@ -839,6 +889,8 @@ def _build_scene_preview(scene_plan: ScenePlan, rate: int) -> ScenePreview:
         track_count += 1  # video track
     if scene_plan.narration is not None:
         track_count += 1  # audio track
+    if scene_plan.music is not None:
+        track_count += 1  # music audio track
     if scene_plan.subtitle_plans:
         track_count += 1  # caption track
 
@@ -866,6 +918,8 @@ def _collect_track_kinds(
     if scene_plan.shot_plans:
         kinds.add("video")
     if scene_plan.narration is not None:
+        kinds.add("audio")
+    if scene_plan.music is not None:
         kinds.add("audio")
     if scene_plan.subtitle_plans:
         kinds.add("caption")

@@ -1,0 +1,190 @@
+{
+  "aitl_schema": "Project.1",
+  "metadata": {
+    "topic": "A Brief History of Photography",
+    "duration": 21,
+    "tone": "inspirational",
+    "style": "cinematic"
+  },
+  "timeline": {
+    "scenes": [
+      {
+        "id": "scene-001",
+        "time_range": {
+          "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+          "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+        },
+        "tracks": [
+          {
+            "id": "video-001",
+            "track_type": "video",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "clip": { "asset_ref": "img-camera-obscura", "effects": [] }
+              }
+            ]
+          },
+          {
+            "id": "audio-001",
+            "track_type": "audio",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "clip": { "asset_ref": "narration-part-1" }
+              }
+            ]
+          },
+          {
+            "id": "audio-002",
+            "track_type": "audio",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "clip": { "asset_ref": "music-bed" }
+              }
+            ]
+          },
+          {
+            "id": "caption-001",
+            "track_type": "caption",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 0, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "caption": { "text": "The camera obscura, known since antiquity, projected the world onto a wall." }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "scene-002",
+        "time_range": {
+          "start_time": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 },
+          "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+        },
+        "tracks": [
+          {
+            "id": "video-001",
+            "track_type": "video",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "clip": { "asset_ref": "img-daguerreotype", "effects": [] }
+              }
+            ]
+          },
+          {
+            "id": "audio-001",
+            "track_type": "audio",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "clip": { "asset_ref": "narration-part-2" }
+              }
+            ]
+          },
+          {
+            "id": "caption-001",
+            "track_type": "caption",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "caption": { "text": "In 1839, the daguerreotype fixed light itself to a silvered plate." }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "scene-003",
+        "time_range": {
+          "start_time": { "aitl_schema": "RationalTime.1", "value": 336, "rate": 24 },
+          "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+        },
+        "tracks": [
+          {
+            "id": "video-001",
+            "track_type": "video",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 336, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "clip": {
+                  "asset_ref": "img-color-film",
+                  "effects": [
+                    { "effect_type": "vignette", "params": { "amount": 0.3 } }
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "id": "audio-001",
+            "track_type": "audio",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 336, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "clip": { "asset_ref": "narration-part-3" }
+              }
+            ]
+          },
+          {
+            "id": "caption-001",
+            "track_type": "caption",
+            "segments": [
+              {
+                "time_range": {
+                  "start_time": { "aitl_schema": "RationalTime.1", "value": 336, "rate": 24 },
+                  "duration": { "aitl_schema": "RationalTime.1", "value": 168, "rate": 24 }
+                },
+                "caption": { "text": "Color film made the ordinary world newly extraordinary." }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "assets": {
+    "img-camera-obscura": { "type": "image", "source": "remote", "url": "https://images.pexels.com/photos/camera/obscura.jpg" },
+    "img-daguerreotype": { "type": "image", "source": "remote", "url": "https://images.pexels.com/photos/daguerreotype/plate.jpg" },
+    "img-color-film": { "type": "image", "source": "remote", "url": "https://images.pexels.com/photos/film/roll.jpg" },
+    "narration-part-1": { "type": "audio", "source": "generated", "url": "local://assets/audio/narration-part-1.wav" },
+    "narration-part-2": { "type": "audio", "source": "generated", "url": "local://assets/audio/narration-part-2.wav" },
+    "narration-part-3": { "type": "audio", "source": "generated", "url": "local://assets/audio/narration-part-3.wav" },
+    "music-bed": { "type": "audio", "source": "remote", "url": "remote://freesound/music-bed.mp3" }
+  },
+  "render": {
+    "resolution": { "width": 1280, "height": 720 },
+    "fps": 24,
+    "video_codec": "h264",
+    "audio_codec": "aac"
+  }
+}

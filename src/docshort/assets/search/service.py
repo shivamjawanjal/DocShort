@@ -47,6 +47,7 @@ _DEFAULT_PROVIDER_PRIORITY: tuple[str, ...] = (
     "pexels",
     "unsplash",
     "pixabay",
+    "freesound",
     "ai_image",
 )
 
@@ -201,6 +202,24 @@ class AssetSearchService:
         """
         providers = self._get_providers()
         return sorted(providers.keys())
+
+    def register_provider(self, provider: AssetProviderProtocol) -> None:
+        """Register a provider instance directly.
+
+        Providers are normally discovered via the plugin framework,
+        but configured adapters (e.g. a Freesound adapter carrying an
+        API key) can be injected at runtime.  Registered providers
+        participate in searches, ranking priority, and cache keys
+        exactly like plugin-discovered ones.
+
+        Args:
+            provider: A provider satisfying ``AssetProviderProtocol``.
+
+        """
+        with self._providers_lock:
+            if self._providers is None:
+                self._providers = {}
+            self._providers[provider.provider_name] = provider
 
     def get_health_data(self) -> dict[str, Any]:
         """Return health metrics for all tracked providers.
@@ -493,7 +512,7 @@ class AssetSearchService:
         return "|".join(parts)
 
     def _discover_provider_names(self) -> set[str]:
-        """Return the set of provider names (from plugins + default)."""
+        """Return the set of provider names (from plugins + registered + default)."""
         names: set[str] = set()
 
         # From plugin manager
@@ -503,6 +522,10 @@ class AssetSearchService:
             if instance is not None and isinstance(instance, AssetProviderProtocol):
                 with contextlib.suppress(Exception):
                     names.add(instance.provider_name)
+
+        # From directly registered providers
+        if self._providers is not None:
+            names.update(self._providers.keys())
 
         # Always include "pexels" as it may be injected as default
         names.add("pexels")

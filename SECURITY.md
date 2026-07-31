@@ -29,6 +29,8 @@ We will acknowledge receipt within 48 hours and provide a timeline for resolutio
 ## Security Practices
 
 - No secrets in the repository. API keys are loaded from config files or environment variables.
-- All dependencies are pinned to specific versions in `pyproject.toml` and `Cargo.toml`.
+- Dependencies are declared with minimum-version ranges in `pyproject.toml` and the
+  `renderer/Cargo.toml` workspace; the Rust binary build is reproducible via the tracked
+  `renderer/Cargo.lock`. `dependabot.yml` keeps the Python ecosystem up to date.
 - The Rust renderer uses safe Rust with no `unsafe` code in production — FFmpeg operations use subprocesses, not FFI.
 - AITL documents are validated against a schema before any processing.

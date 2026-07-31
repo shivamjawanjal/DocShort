@@ -4519,20 +4519,20 @@ TASK-040 COMPLETE. Verdict: Approved with Conditions - start TASK-041 (music sou
 
 ---
 
-## Session 039 — TASK-042: Repository Stabilization & Technical Debt Cleanup
+## Session 039 ï¿½ TASK-042: Repository Stabilization & Technical Debt Cleanup
 
 **Date:** 2026-07-31
 **Task:** TASK-042 (Sprint 9)
-**Status:** COMPLETE — health 8.9/10, ready for TASK-041
+**Status:** COMPLETE ï¿½ health 8.9/10, ready for TASK-041
 
 ### Work Done
 - **36 Python test failures fixed (root cause, no skips):**
   - `test_timeline_events.py` (2): hardcoded `/tmp/*.json` ? pytest `tmp_path` fixture (Windows has no `/tmp/`).
   - `test_provider_plugin_registration.py` (29): tests predated TASK-037 multi-provider dir; `_discover_pexels()` now filters to `PEXELS_PROVIDER_ID`.
   - `test_generate_cli.py` (5): real `RustRendererProvider` spawned missing `docshort-renderer` binary (exit 3); added `_StubRendererProvider` and patched `docshort.renderer.providers.RustRendererProvider` (class imported inside `cmd_generate` body, so not a module attr of `cli.commands.generate`).
-- **Ruff D104 (5) resolved:** deleted empty stub packages `audio/`, `director/`, `script/`, `tts/` (Option A — zero imports verified with word-boundary grep); added module docstring to `src/docshort/__init__.py`.
+- **Ruff D104 (5) resolved:** deleted empty stub packages `audio/`, `director/`, `script/`, `tts/` (Option A ï¿½ zero imports verified with word-boundary grep); added module docstring to `src/docshort/__init__.py`.
 - **Mypy --strict 5 errors fixed (pre-existing, previously under-reported):** removed 2 unused `type: ignore[import-untyped]` (asset_loader.py); `assert self._frame_composer is not None` (renderer.py:294, invariant documented by line 249 guard); corrected `_build_result_metadata()` return type to `dict[str, Any]` (never returns None); `output_path = Path(rpath)` (generate.py:260).
-- **Dead config audited:** confirmed zero consumers for `render.*`, `cache.*`, `ai.api_endpoint`/`max_retries`/`timeout_seconds`, `assets.search.*` (AssetSearchService never built from config), `assets.stock_sources`/`stock_source_config`/`max_resolution`/`fallback_to_sd`/`supported_mime_types`, `project.output_dir`. Kept intact (documented config contract + ~20 test_config assertions); classified as spec-declared/unwired in report §3.4. Verified wired: `project.duration/default_tone`, `ai.model/api_key`, `assets.max_file_size_mb/strict_mime_check/dedup_mode`, `logging.*`.
+- **Dead config audited:** confirmed zero consumers for `render.*`, `cache.*`, `ai.api_endpoint`/`max_retries`/`timeout_seconds`, `assets.search.*` (AssetSearchService never built from config), `assets.stock_sources`/`stock_source_config`/`max_resolution`/`fallback_to_sd`/`supported_mime_types`, `project.output_dir`. Kept intact (documented config contract + ~20 test_config assertions); classified as spec-declared/unwired in report ï¿½3.4. Verified wired: `project.duration/default_tone`, `ai.model/api_key`, `assets.max_file_size_mb/strict_mime_check/dedup_mode`, `logging.*`.
 - **Docs synced:** ARCHITECTURE.md tree (stubs removed); CURRENT_STATE.md (stats: 9384 passed / 0 failed / 1 skipped; ruff clean; known issues updated); TASK_QUEUE.md (042 done + removed from backlog); ROADMAP_STATUS.md (042 complete).
 
 ### Gates (after)
@@ -4550,4 +4550,134 @@ TASK-040 COMPLETE. Verdict: Approved with Conditions - start TASK-041 (music sou
 `docs/reports/TASK-042_STABILIZATION_REPORT.md` (9 sections, before/after table, health 8.9/10).
 
 ### Next Task
-TASK-041 — Music source + `MusicClip` producer (close L3, PRD.md:81). Only missing PRD feature.
+TASK-041 ï¿½ Music source + `MusicClip` producer (close L3, PRD.md:81). Only missing PRD feature.
+
+---
+
+## Session 040 ï¿½ TASK-041: Music Source + MusicClip Producer (L3 closed)
+
+**Date:** 2026-07-31
+**Task:** TASK-041 (Sprint 9)
+**Status:** COMPLETE ï¿½ all PRD features now implemented
+
+### Work Done
+- **M4 music step**: new `src/docshort/timeline_generator/music_step.py` â€” `MusicSearchService` Protocol, `music_asset_id(url)` (deterministic `music-<sha256(url)[:16]>`), `attach_music_plans()` (dataclasses.replace, never mutates input; skips non-narrated scenes and scenes with resolved `MusicPlan.asset`), `_select_music`/`_register_music_asset`/`_music_query` (scene-name heuristic, fallback `"ambient"`, `ponytail:` ceiling noted)/`_scene_duration_seconds`.
+- **Generator wiring** (`generator.py`): optional `music_search_service:` constructor param; music step runs after `_validate_generate_inputs` via `_attach_music`; `_compute_cache_key` includes music-active flag (narration-only and music results never share cache entries); `_collect_asset_references` includes `scene_plan.music.asset`; `_build_scene_preview` counts music segment + track; `_collect_track_kinds` adds `"audio"`.
+- **Track overlap fix (root cause)**: narration + music on one audio track triggered TV-009-style overlap. `track_allocator.py` `_compute_audio_track_count()` â†’ 2 audio tracks when both; second named `"Music"`, metadata `audio_track_index`. `segment_factory.py` `_populate_audio_tracks` puts narration on `audio_tracks[0]`, music on `[1]` (fallback `[0]`).
+- **CLI** (`cli/commands/generate.py`): `_create_music_search_service(cfg)` builds `AssetSearchService` + `FreesoundProviderAdapter` with deferred imports; env `FREESOUND_API_KEY` overrides `assets.stock_source_config.freesound.api_key`; disabled/keyless â†’ None (narration-only). Reuses TASK-037 infra (`FreesoundProvider`/`FreesoundProviderAdapter`/`plugin.toml` already existed).
+- **Config** (`config/models.py`): `_StockSources.freesound` (enabled=True); `provider_priority` default now includes `freesound` before `ai_image`.
+- **Degradation**: per-scene search/registration failures â†’ scene continues without music (logged warning); missing music asset still raises in validation (asset referenced must exist).
+- **Tests (20 new)**: `test_music_step.py` (11: deterministic ids, narrated attach, non-narrated/resolved untouched, empty + failure degradation, asset reuse, query media_type/duration, no mutation, fallback), `test_generator_music.py` (7: generate attaches MusicClip, no-service narration-only, missing music asset error, explicit music preserved, preview counts, cache key), `test_pipeline_seam.py` (2 E2E: music present/absent). Fixed `test_full_flow_multiple_managers` to select pexels by ID (freesound plugin.toml changed discovery order).
+
+### Gates (after)
+| Gate | Result |
+|---|---|
+| `ruff check src/docshort` | All checks passed |
+| `ruff format --check src/docshort` | All formatted |
+| `mypy src/docshort` (strict) | 0 errors |
+| `pytest src/tests` (--ignore kokoro) | 9431 passed, 1 skipped, 0 failed |
+| `cargo fmt --all --check` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings` | clean |
+| `cargo test --workspace` | 335+ passed, 0 failed |
+
+### Deliverable
+`docs/reports/TASK-041_MUSIC_IMPLEMENTATION.md` (implementation report).
+
+### Next Task
+TASK-043 ï¿½ Release hardening: golden E2E test, telemetry, benchmark CI gate.
+
+---
+
+## Session 041 — TASK-043: Release Hardening (golden E2E, telemetry, benchmark/release gates)
+
+**Date:** 2026-07-31
+**Task:** TASK-043 (Sprint 9)
+**Status:** COMPLETE — v0.1.0 release candidate
+
+### Work Done
+- **M3 telemetry** (`src/docshort/telemetry.py`): `emit_metric`, `timed_emit`, `track` — structured `docshort.telemetry` log lines (`extra={metric, value, unit, labels}`), no storage/shipping. Hooks: `workflow/engine.py` (workflow.duration_ms, cache hits/misses), `workflow/narration.py`, `timeline_generator/music_step.py`, `assets/resolver.py`, `renderer/renderer.py` (rendering.duration_ms, renderer.fps). `test_telemetry.py` 6 tests.
+- **M1 golden E2E** (`src/tests/test_golden_e2e.py`): real pipeline + real Rust renderer binary + ffprobe verification (h264 video + aac audio streams, sane duration) and deterministic stream metadata across two renders. `_StubLLMProvider` (alternating canned responses), silent WAV narration via stdlib `wave`, pre-registered `local://` asset, `monkeypatch.chdir(project_dir)` (FINALIZING writes `exports/` relative to cwd). Skips cleanly when binary/ffprobe missing.
+- **Bug 1 — AssetStatus comparison** (`timeline_generator/generator.py`): `str(status).upper() != "READY"` is `"AssetStatus.READY"` on Python 3.11+; fixed to enum compare with legacy plain-string fallback (seam fakes use `"READY"`).
+- **Bug 2 — AITL wire-format mismatch** (`timeline/serializer.py` + `workflow/engine.py`): Python wrote `Timeline.1`; Rust parses `Project.1` (`timeline.scenes`, `track_type`, `clip.asset_ref`, `caption.text`, `effects[].effect_type/params`, float time ranges). Added `aitl_project_to_dict()` + helpers; FINALIZING now emits Project.1. Empty-list guard in `_project_time_range` (asset-resolution tests use segment-less scenes). Camera-motion/track-level effects dropped (`ponytail:` noted).
+- **Bug 3 — process state machine** (`renderer/process/renderer_process.py`): `communicate()` only COMPLETED?HEALTHY on returncode 0; failures now go RENDERING?FAILED so the real renderer error surfaces instead of "Invalid state transition".
+- **Tests**: `test_timeline_project_serializer.py` (6 Project.1 shape tests), `test_workflow_narration.py` updated to Project.1 assertions. New + updated tests green; full suite 9445 passed / 1 skipped / 0 failed.
+- **M4 benchmark gate** (`scripts/benchmark_gate.py`): Python perf thresholds + optional `--rust` Criterion smoke. PASSED (10/10 perf tests).
+- **M2 release check** (`scripts/release_check.py`): fresh venv install ? version 0.1.0 ? subcommands ? renderer discovery. PASSED.
+- **M5 README**: fixed `docushort`?`docshort`, `--topic`?`--prompt`, removed C++ build step/arch diagram branch, updated status table + repo structure.
+- **M6 docs**: CHANGELOG 0.58.0, CURRENT_STATE, TASK_QUEUE, ROADMAP_STATUS updated; this session appended; `docs/reports/TASK-043_RELEASE_REPORT.md` written.
+
+### Gates (after)
+| Gate | Result |
+|---|---|
+| `ruff check` (changed files) | All checks passed |
+| `ruff format --check` (changed files) | All formatted |
+| `mypy --strict` (changed files) | 0 errors |
+| `pytest src/tests` (--ignore kokoro) | 9445 passed, 1 skipped, 0 failed |
+| `scripts/benchmark_gate.py` | PASSED |
+| `scripts/release_check.py` | PASSED |
+| golden E2E (`test_golden_e2e.py`) | 2 passed (real MP4, h264+aac, deterministic) |
+
+### Deliverable
+`docs/reports/TASK-043_RELEASE_REPORT.md` (release-readiness report + verdict).
+
+### Next Task
+TASK-032 M2+ (golden-file render tests) or TASK-034 (CLI polish); TASK-044/045 deferred (`docshort serve` / `docshort batch`).
+
+---
+
+## Session 042 — TASK-044: Release Freeze & Version Tag (v0.1.0-rc1)
+
+**Date:** 2026-07-31
+**Task:** TASK-044 (Sprint 9) — Release Manager
+**Status:** COMPLETE — verdict: READY TO TAG v0.1.0-rc1
+
+### Work Done
+- **M1 tag prep**: verified semantic version consistency (pyproject 0.1.0, renderer Cargo workspace 0.1.0, project engine_version 0.1.0, `docshort version` ? 0.1.0); generated exact git tag commands in `docs/releases/v0.1.0-rc1.md` (no remote push; tag must follow a commit of the dirty TASK-041/042/043/044 working tree).
+- **M2 feature freeze**: `docs/releases/RELEASE_FREEZE.md` — allowed categories (critical bug, documentation, regression, security, release-blocking packaging), explicitly rejected categories (features, architecture, non-release refactors, API redesign, dependency replacement), process + exit criteria.
+- **M3 release checklist**: 13 items in v0.1.0-rc1.md — 7 COMPLETE, 6 PENDING (tag, GitHub Release, CI wheel/builds), 0 BLOCKED.
+- **M4 regression baseline**: 9,445 Python + ~2,900 Rust (41 executables) tests, measured perf numbers (500 scenes 0.16s etc.), binary size 4.65 MB (docshort-renderer.exe), CI platform matrix (ubuntu/windows/macos + triples), Python + Rust dependency versions, CLI surface.
+- **M5 release notes**: highlights, features, architecture, performance, bug fixes (3 TASK-043 fixes + earlier), known limitations, upgrade notes — GitHub-Releases-ready.
+- **Docs sync**: CHANGELOG `[0.1.0-rc1]` entry + version-scheme note; TASK_QUEUE TASK-044 completed + `docshort serve` renumbered TASK-044 ? TASK-046; CURRENT_STATE + ROADMAP_STATUS updated to rc1/freeze.
+
+### Gates
+| Gate | Result |
+|---|---|
+| Version consistency | PASS (0.1.0 across pyproject/Cargo/project models/CLI) |
+| Doc sync (CHANGELOG, CURRENT_STATE, ROADMAP_STATUS, TASK_QUEUE) | PASS |
+| Release checklist | 0 BLOCKED |
+| Freeze rules | Documented and active |
+
+### Deliverables
+- `docs/releases/v0.1.0-rc1.md` — release notes, checklist, baseline, git tag commands
+- `docs/releases/RELEASE_FREEZE.md` — freeze rules
+
+### Next Task
+Execute the tag commands (authorized by release owner), run the CI release workflow, verify artifacts on all three platforms, publish the GitHub Release using the release notes in `docs/releases/v0.1.0-rc1.md`.
+
+## TASK-045 — Open Source Readiness & Repository Hygiene (2026-07-31)
+
+### Objective
+Audit the repository for public-release readiness: license, community files,
+docs, examples, structure. Documentation-only (no production code changed).
+
+### Milestone Results
+- M1 License: pyproject license -> SPDX `MIT` (PEP 639, verified via installed metadata); removed placeholder author email
+- M2 CONTRIBUTING: removed stale develop-branch strategy, added freeze note, --prompt fix
+- M3 SECURITY: corrected false "pinned dependencies" claim
+- M4 CODE_OF_CONDUCT: present, complete - no change
+- M5 Community files: added question.md template
+- M6 README: badges, Features, CLI table, Troubleshooting, Roadmap; fixed Rust edition 2021
+- M7 Badges: added (resolve after first public push)
+- M8 Examples: created sample_single_scene.aitl.json + sample_three_scene.aitl.json (all 3 samples validated via docshort.validate)
+- M9 Structure: removed stale REPOSITORY_TREE.txt; Cargo.lock gitignore NOTE
+- M10 Score: 96/100 - verdict PUBLIC RELEASE READY
+
+### Deliverables
+- docs/reports/TASK-045_OPEN_SOURCE_AUDIT.md (report, score, verdict)
+- .github/ISSUE_TEMPLATE/question.md
+- examples/aitl/sample_single_scene.aitl.json, examples/aitl/sample_three_scene.aitl.json
+- README.md, examples/README.md, pyproject.toml, .gitignore, CONTRIBUTING.md, SECURITY.md updates
+
+### Next Task
+Execute v0.1.0-rc1 tag commands (TASK-044 deliverable), push, verify CI badges,
+publish GitHub Release.

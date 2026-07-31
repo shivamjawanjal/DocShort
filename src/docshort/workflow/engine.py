@@ -294,6 +294,26 @@ class WorkflowEngine:
         """
         return self._cache
 
+    def _emit_telemetry(self, total_ms: float) -> None:
+        """Emit log-based telemetry for a completed workflow run.
+
+        Internal metrics only — never leaves the process.  Stage-level
+        durations are already carried by ``WorkflowStageSummary``.
+
+        Args:
+            total_ms: Total workflow wall-clock time in milliseconds.
+
+        """
+        from docshort.telemetry import emit_metric
+
+        emit_metric("workflow.duration_ms", total_ms)
+        cache = self._cache
+        stats = getattr(cache, "stats", None)
+        if stats is not None:
+            snapshot = stats()
+            emit_metric("cache.hits", float(getattr(snapshot, "hits", 0.0)))
+            emit_metric("cache.misses", float(getattr(snapshot, "misses", 0.0)))
+
     # -------------------------------------------------------------------
     # Public API: execute
     # -------------------------------------------------------------------
@@ -462,6 +482,9 @@ class WorkflowEngine:
             stage_summaries=tuple(summaries),
             summary=summary,
         )
+
+        # -- Emit lightweight telemetry (internal log-based metrics) ----
+        self._emit_telemetry(total_ms)
 
         # Rebuild summary with the actual workflow_id
         return WorkflowResult(
@@ -1197,10 +1220,11 @@ def _execute_finalizing(
     from contextlib import suppress
 
     from docshort.renderer.models import RendererRequest
-    from docshort.timeline.serializer import aitl_timeline_to_dict
+    from docshort.timeline.serializer import aitl_project_to_dict
 
-    # 1. Serialise Timeline to AITL JSON dict
-    aitl_dict = aitl_timeline_to_dict(timeline)
+    # 1. Serialise Timeline to the Project.1 AITL document consumed by the
+    #    Rust renderer (timeline wrapped under a ``timeline`` key).
+    aitl_dict = aitl_project_to_dict(timeline)
 
     # 2. Resolve assets if AssetManager is available
     if asset_manager is not None:

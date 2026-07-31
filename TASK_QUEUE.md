@@ -1,6 +1,6 @@
 # DocShort AI — Task Queue
 
-**Last Updated:** 2026-07-31 (TASK-040 COMPLETE)
+**Last Updated:** 2026-07-31 (TASK-045 COMPLETE — Open Source Readiness; TASK-044 v0.1.0-rc1 ready to tag)
 
 ---
 
@@ -51,6 +51,9 @@
 | TASK-039 | `docshort generate` end-to-end MP4 | Sprint 9 | Audit + L1/L2/L4 closed (bin name, narration synthesis wiring, deterministic ids); L3 music documented as missing; duck determinism fix |
 | TASK-040 | Readiness Audit: end-to-end MP4 from prompt | Sprint 9 | `docs/reports/TASK-040_READINESS_AUDIT.md`: architecture 8.0 / pipeline 7.5 / release readiness 6.0; 36 pre-existing Python test failures; 5 ruff D104 errors on stub packages; music (L3) confirmed as only missing PRD feature; verdict: start TASK-041 |
 | TASK-042 | Debt hardening: 36 Python test failures, ruff D104 stubs, dead config, docs sync | Sprint 9 | `docs/reports/TASK-042_STABILIZATION_REPORT.md`: all 36 failures fixed (9384 passed / 0 failed / 1 skipped); 5 D104 resolved (4 stubs deleted, root `__init__.py` docstring); 5 mypy --strict errors fixed; dead config audited/classified; health 8.9/10 — ready for TASK-041 |
+| TASK-041 | Music source + `MusicClip` producer (close L3) | Sprint 9 | `docs/reports/TASK-041_MUSIC_IMPLEMENTATION.md`: Freesound via existing provider infra (TASK-035/036/037); `music_step.py` deterministic ids, per-scene degradation; track allocator 2-audio-track fix; CLI `_create_music_search_service`; 20 new tests; full suite 9431 passed / 0 failed / 1 skipped; L3 closed — all PRD features now implemented |
+| TASK-043 | Release hardening: golden E2E test, telemetry, benchmark CI gate | Sprint 9 | `docs/reports/TASK-043_RELEASE_REPORT.md`: golden E2E (`test_golden_e2e.py`, real Rust renderer + ffprobe, 2 tests) caught 3 production bugs (AssetStatus enum compare, Timeline.1→Project.1 wire converter, process state machine); log telemetry (`telemetry.py`, 6 tests); `scripts/benchmark_gate.py` + `scripts/release_check.py` both PASSED; full suite 9445 passed / 0 failed / 1 skipped; v0.1.0 release candidate |
+| TASK-044 | Release Freeze & Version Tag (v0.1.0-rc1) | Sprint 9 | `docs/releases/v0.1.0-rc1.md` (release notes, checklist, regression baseline, git tag commands) + `docs/releases/RELEASE_FREEZE.md` (freeze rules); verdict: READY TO TAG; all deliverables complete |
 
 ---
 
@@ -58,8 +61,6 @@
 
 | ID | Task | Module | Dependencies | Priority |
 |---|---|---|---|---|
-| TASK-041 | Music source + `MusicClip` producer (close L3) | Assets / Timeline Generator | TASK-040 | High |
-| TASK-043 | Release hardening: golden E2E test, telemetry, benchmark CI gate | Cross-cutting | TASK-041, TASK-042 | Medium |
 | TASK-038 M6 | Per-track volume/fade/loop in AITL | Renderer | TASK-038 M5 | Medium |
 | TASK-032 M2+ | Golden-file render tests | Renderer | TASK-038 M5 | Medium |
 | TASK-034 | CLI polish (progress bars, colors) | CLI | TASK-032 M1 | Low |
@@ -74,5 +75,5 @@
 | SRT parser | TASK-027.1 | Parse SRT files → Vec of Caption |
 | WebVTT parser | TASK-027.1 | Parse WebVTT files → Vec of Caption |
 | SubtitleParser trait | TASK-027.1 | Common interface for all format parsers |
-| `docshort serve` HTTP API | TASK-044 | HTTP API gateway mode (renumbered from TASK-041 by TASK-040 audit roadmap) |
-| `docshort batch` | TASK-045 | Batch processing CSV (renumbered from TASK-042 by TASK-040 audit roadmap) |
+| `docshort serve` HTTP API | TASK-046 | HTTP API gateway mode (renumbered from TASK-044 — TASK-044 reassigned to Release Freeze & Version Tag) |
+| `docshort batch` | TASK-047 | Batch processing CSV (renumbered from TASK-042 by TASK-040 audit roadmap; renumbered from TASK-045 — TASK-045 reassigned to Open Source Readiness & Repository Hygiene) |

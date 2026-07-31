@@ -61,13 +61,14 @@ class _StockSources(BaseModel):
     sd: _StockSourceConfig = Field(
         default_factory=lambda: _StockSourceConfig(enabled=False, max_results=2)
     )
+    freesound: _StockSourceConfig = Field(default_factory=lambda: _StockSourceConfig(enabled=True))
 
 
 class AssetSearchConfig(BaseModel):
     """Configuration for the multi-provider asset search service."""
 
     provider_priority: list[str] = Field(
-        default=["pexels", "unsplash", "pixabay", "ai_image"],
+        default=["pexels", "unsplash", "pixabay", "freesound", "ai_image"],
         description="Ordered list of provider names for search priority",
     )
     max_workers: int = Field(default=4, ge=1, le=16, description="Max concurrent provider searches")

@@ -299,9 +299,13 @@ class RendererProcess:
             self._transition(ProcessState.FAILED)
             raise
 
-        self._transition(ProcessState.COMPLETED)
-
+        # The process has exited. A non-zero exit code means the render
+        # failed — RENDERING -> FAILED is the valid path (COMPLETED is a
+        # success-only state whose only target is HEALTHY). The stdout is
+        # still returned so the IPC parser can surface the renderer's real
+        # error message.
         if self._process is not None and self._process.returncode == 0:
+            self._transition(ProcessState.COMPLETED)
             self._transition(ProcessState.HEALTHY)
         else:
             self._transition(ProcessState.FAILED)

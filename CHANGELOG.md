@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.1.0-rc1] — 2026-07-31
+
+### Release Candidate 1 — DocShort v0.1.0
+
+First release candidate of DocShort AI: **a topic prompt becomes a documentary-style short MP4 in one automated pass** — scripting, narration, visuals, captions, music, and rendering.
+
+Full release notes: [docs/releases/v0.1.0-rc1.md](docs/releases/v0.1.0-rc1.md)
+
+**Highlights**
+- End-to-end pipeline: `docshort generate --prompt "..."` → MP4 (h264 + aac) via the Rust renderer
+- Golden E2E test renders a real MP4 through the real binary and verifies it with ffprobe
+- Log-based telemetry (`docshort.telemetry` logger), benchmark gate, release check scripts
+- 9,445 Python tests + ~2,900 Rust tests, 0 failures; all lint/format/type gates clean
+
+**Bug fixes since last internal release (0.58.0 / TASK-043)**
+- AssetStatus comparison — real assets no longer fail timeline validation on Python 3.11+
+- AITL wire format — FINALIZING now emits `Project.1` (matching the Rust renderer)
+- Renderer process state machine — renderer failures now surface the real error
+
+> Note: internal development changelog numbering (0.4.0–0.58.0, below) is historical; the public release version is **0.1.0**.
+
+## [0.58.0] — 2026-07-31
+
+### Added — TASK-043 — Release Hardening: Golden E2E Test, Telemetry, Benchmark & Release Gates
+
+**Prepared DocShort v0.1.0 for release: a real end-to-end golden test that renders an actual MP4 through the Rust renderer binary, log-based telemetry, and two release gate scripts. The golden test immediately caught and fixed three real production bugs.**
+
+- `src/tests/test_golden_e2e.py` — golden E2E: drives the full pipeline (AIDirector → ScriptGenerator → ScenePlanner → TimelineGenerator → WorkflowEngine → real Rust `docshort-renderer` binary) and verifies the output with `ffprobe` (h264 video + aac audio streams, sane duration) plus deterministic stream metadata across two identical renders. Skips cleanly when the binary or `ffprobe` is absent.
+- **Bug fix — AssetStatus comparison** (`timeline_generator/generator.py`): `str(AssetStatus.READY).upper() != "READY"` was always true on Python 3.11+ (`"AssetStatus.READY"`); real assets failed `_check_asset_reference`. Now compares the enum directly, with a legacy plain-string fallback for test fakes.
+- **Bug fix — AITL wire-format mismatch** (`timeline/serializer.py`, `workflow/engine.py`): Python emitted `Timeline.1` documents while the Rust renderer parses `Project.1`. Added `aitl_project_to_dict()` converter (`timeline` wrapper, `track_type`, `clip.asset_ref`, `caption.text`, `effects[].effect_type/params`, float time ranges) and switched FINALIZING to it. Camera-motion presets and track-level effects are dropped (`ponytail:` noted) — renderer applies default static framing.
+- **Bug fix — process state machine** (`renderer/process/renderer_process.py`): `communicate()` reported renderer failures as a confusing "Invalid state transition: completed → failed"; it now transitions to FAILED (valid) on non-zero return codes so the real renderer error surfaces.
+- `src/tests/test_timeline_project_serializer.py` — 6 tests pinning the Project.1 wire shape.
+- `src/docshort/telemetry.py` — log-based telemetry: `emit_metric`, `timed_emit`, `track` (log line via `docshort.telemetry` logger with `extra={metric, value, unit, labels}`). Hooks in `workflow/engine.py` (workflow duration, cache hits/misses), `workflow/narration.py`, `timeline_generator/music_step.py`, `assets/resolver.py`, `renderer/renderer.py`. `src/tests/test_telemetry.py` (6 tests).
+- `scripts/benchmark_gate.py` — runs `test_performance.py` thresholds (100 scenes < 2s, 500 scenes < 10s) plus optional shortened Rust Criterion smoke (`--rust`); exit code gates the release.
+- `scripts/release_check.py` — fresh-venv `pip install`, `docshort version` == 0.1.0, expected subcommands present, `docshort-renderer` binary discoverable.
+- Full suite: 9,445 passed / 1 skipped / 0 failed; ruff, mypy --strict clean on changed files.
+
+## [0.57.0] — 2026-07-31
+
+### Added — TASK-041 — Music Source + MusicClip Producer (L3 closed)
+
+**Added documentary background music to the generation pipeline via the existing asset-search infrastructure (TASK-035/036/037), closing the last missing PRD feature.**
+
+- `src/docshort/timeline_generator/music_step.py` — new M4 music step: `MusicSearchService` Protocol, `attach_music_plans()`, deterministic `music_asset_id(url)` (`music-<sha256(url)[:16]>`), per-scene search/registration with failure degradation (no music, logged warning), `_music_query()` scene-name heuristic (fallback `"ambient"`)
+- `src/docshort/timeline_generator/generator.py` — optional `music_search_service:` constructor param; music step runs after validation; cache key includes music-active flag; asset references, scene preview, and track kinds include music
+- `src/docshort/timeline_generator/track_allocator.py` — `_compute_audio_track_count()` allocates 2 audio tracks (Narration + Music) when a scene has both, fixing track-overlap
+- `src/docshort/timeline_generator/segment_factory.py` — `_populate_audio_tracks()` places narration on track 0, music on track 1
+- `src/docshort/cli/commands/generate.py` — `_create_music_search_service(cfg)` builds `AssetSearchService` + `FreesoundProviderAdapter` (deferred imports); env `FREESOUND_API_KEY` overrides config; disabled/keyless → narration-only
+- `src/docshort/config/models.py` — `_StockSources.freesound` added; `provider_priority` default includes `freesound` before `ai_image`
+- `src/tests/test_music_step.py` (11 tests), `src/tests/test_generator_music.py` (7 tests), `src/tests/test_pipeline_seam.py` (2 E2E music tests) — 20 new tests; `test_full_flow_multiple_managers` updated for discovery-order change
+- Full suite: 9,431 passed / 1 skipped / 0 failed; ruff, mypy --strict, cargo fmt/clippy/test all clean
+
 ## [0.56.0] — 2026-07-31
 
 ### Added — TASK-038 M1 — Wire compositor into CLI pipeline

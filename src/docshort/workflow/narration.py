@@ -36,6 +36,7 @@ from docshort.script_generator.models import (
     Script,
     narration_asset_id,
 )
+from docshort.telemetry import track
 from docshort.workflow.exceptions import WorkflowExecutionError
 
 # Matches KokoroProvider's default voice; used when the narration plan
@@ -124,6 +125,7 @@ def collect_narration_plans(director_result: Any) -> list[NarrationPlanRef]:
 # ---------------------------------------------------------------------------
 
 
+@track("narration.duration_ms")
 def synthesize_narration_assets(
     director_result: Any,
     asset_manager: Any,

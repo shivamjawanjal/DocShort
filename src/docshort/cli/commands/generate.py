@@ -106,7 +106,11 @@ def cmd_generate(
     script_gen = ScriptGenerator(provider=provider)
     scene_planner = ScenePlanner(provider=provider)
     asset_mgr = AssetManager(ctx, cfg.assets)
-    timeline_gen = TimelineGenerator(asset_manager=asset_mgr, config=cfg)
+    timeline_gen = TimelineGenerator(
+        asset_manager=asset_mgr,
+        config=cfg,
+        music_search_service=_create_music_search_service(cfg),
+    )
 
     director = AIDirector(
         script_generator=script_gen,
@@ -267,6 +271,44 @@ def cmd_generate(
 
 
 # ── LLM Provider resolution ──────────────────────────────────────────────
+
+
+def _create_music_search_service(cfg: Any) -> Any:
+    """Build the music search service for background-music production.
+
+    Uses the Freesound provider when a token is configured (either in
+    ``assets.stock_source_config.freesound.api_key`` or the
+    ``FREESOUND_API_KEY`` environment variable).  Returns ``None``
+    when no token is configured so generation stays narration-only.
+
+    The import is deferred so a missing API key does not pull the
+    search-service dependency chain into every ``docshort generate``
+    run that does not use music.
+    """
+    try:
+        freesound_cfg = cfg.assets.stock_source_config.freesound
+    except AttributeError:
+        freesound_cfg = None
+    if freesound_cfg is not None and not freesound_cfg.enabled:
+        return None
+
+    # Env var takes precedence, then config (mirrors _create_provider).
+    api_key = os.environ.get("FREESOUND_API_KEY") or ""
+    if not api_key and freesound_cfg is not None and freesound_cfg.api_key:
+        api_key = freesound_cfg.api_key
+    if not api_key:
+        return None
+
+    from docshort.assets.search import AssetSearchService, FreesoundProviderAdapter
+    from docshort.cache import Cache
+    from docshort.plugins import PluginManager
+
+    service = AssetSearchService(
+        plugin_manager=PluginManager(),
+        cache=Cache(),
+    )
+    service.register_provider(FreesoundProviderAdapter(api_key=api_key, cache=Cache()))
+    return service
 
 
 def _create_provider(ai_cfg: AIConfig) -> Any:

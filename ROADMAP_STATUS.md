@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-31 (TASK-040 COMPLETE)
+**Last Updated:** 2026-07-31 (TASK-043 COMPLETE)
 
 ---
 
@@ -65,7 +65,9 @@
 | `docshort generate` end-to-end MP4 | ✅ Complete | TASK-039 | L1/L2/L4 closed; narration synthesized in FINALIZING; duck determinism fixed (apad) |
 | Readiness Audit | ✅ Complete | TASK-040 | Report: `docs/reports/TASK-040_READINESS_AUDIT.md` — architecture 8.0 / pipeline 7.5 / release readiness 6.0; L3 music confirmed only missing PRD feature; 36 pre-existing Python failures + 5 ruff D104 errors block release |
 | Stabilization & Debt Cleanup | ✅ Complete | TASK-042 | Report: `docs/reports/TASK-042_STABILIZATION_REPORT.md` — 36 failures fixed (9384 passed / 0 failed / 1 skipped), 5 D104 resolved (stubs deleted), 5 mypy errors fixed, dead config audited; health 8.9/10; ready for TASK-041 |
-| Music source + producer (L3) | ⬜️ Planned | TASK-041 | Close the only missing PRD feature (PRD.md:81 music bed) |
+| Music source + producer (L3) | ✅ Complete | TASK-041 | Report: `docs/reports/TASK-041_MUSIC_IMPLEMENTATION.md` — Freesound provider via existing search infra, deterministic music asset ids, per-scene degradation, track allocator overlap fix; all PRD features now implemented |
+| Release Hardening | ✅ Complete | TASK-043 | Report: `docs/reports/TASK-043_RELEASE_REPORT.md` — golden E2E (real renderer MP4 via ffprobe, deterministic metadata) caught 3 production bugs (AssetStatus enum compare, Timeline.1→Project.1 wire converter, process state machine); log telemetry; `scripts/benchmark_gate.py` + `scripts/release_check.py` PASSED; 9445 passed; v0.1.0 release candidate |
+| Release Freeze & Version Tag | ✅ Complete | TASK-044 | `docs/releases/v0.1.0-rc1.md` (release notes, checklist, regression baseline, git tag commands) + `docs/releases/RELEASE_FREEZE.md` (freeze rules); verdict: **READY TO TAG v0.1.0-rc1** |
 | Golden-file Render Tests | ⬜️ Pending | TASK-032 M2+ | Requires image/motion wiring first |
 | CLI Polish | ✅ M1 Complete | TASK-032 M1 | `docshort generate` command implemented |
 | Image Loading & Camera Motion | ✅ Complete | TASK-038 M2 | Wire renderer-image and renderer-motion |
@@ -97,4 +99,4 @@
 | Sprint 5 | Rendering Foundation (Rust Core Infrastructure + M2 Complete) | ✅ Complete |
 | Sprint 6–7 | Rendering Orchestration + Media Backend | ✅ Complete |
 | Sprint 8 | Integration & Polish | ✅ Complete |
-| Sprint 9 | Final Hardening | 🏃 Active (TASK-039/040/042 done; TASK-041 music, TASK-043 release pending) |
+| Sprint 9 | Final Hardening | ✅ Complete (TASK-039/040/041/042/043/044 done — **v0.1.0-rc1, freeze active, READY TO TAG**) |

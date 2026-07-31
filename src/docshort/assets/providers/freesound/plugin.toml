@@ -1,0 +1,12 @@
+[plugin]
+id = "freesound-provider"
+name = "Freesound Music Provider"
+version = "1.0.0"
+author = "DocShort Team"
+description = "Discovers music assets via the Freesound REST API v2"
+entry_point = "docshort.assets.sources.freesound:FreesoundProvider"
+api_version = ">=1.0.0"
+
+capabilities = ["asset_loader"]
+
+tags = ["freesound", "music", "assets", "audio"]

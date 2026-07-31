@@ -97,7 +97,7 @@ class TrackAllocator:
     required by the ``ScenePlan`` content:
 
         - ``"video"``   ← ``ShotPlan`` objects present
-        - ``"audio"``   ← ``NarrationPlan`` present
+        - ``"audio"``   ← ``NarrationPlan`` or ``MusicPlan`` present
         - ``"caption"`` ← ``SubtitlePlan`` objects present
         - ``"effects"`` ← ``ShotPlan.effects`` or
                           ``ShotPlan.camera_motion_preset`` present
@@ -184,6 +184,12 @@ class TrackAllocator:
                 for idx in range(effects_track_count):
                     track = _create_track(kind, index=idx)
                     new_scene.add_track(track)
+            elif kind == TRACK_KIND_AUDIO:
+                # Narration + music get separate audio tracks so the
+                # segments never overlap on one track (AITL_SPEC §7.3).
+                for idx in range(_compute_audio_track_count(scene_plan)):
+                    track = _create_track(kind, index=idx)
+                    new_scene.add_track(track)
             else:
                 track = _create_track(kind)
                 new_scene.add_track(track)
@@ -209,8 +215,10 @@ def _determine_required_kinds(scene_plan: ScenePlan) -> frozenset[str]:
     if scene_plan.shot_plans:
         kinds.add(TRACK_KIND_VIDEO)
 
-    # AUDIO — narration exists
+    # AUDIO — narration, music, or SFX exists
     if scene_plan.narration is not None:
+        kinds.add(TRACK_KIND_AUDIO)
+    if scene_plan.music is not None:
         kinds.add(TRACK_KIND_AUDIO)
 
     # CAPTION — at least one SubtitlePlan
@@ -249,6 +257,18 @@ def _compute_effects_track_count(scene_plan: ScenePlan) -> int:
         if effect_count > max_effects:
             max_effects = effect_count
     return max_effects
+
+
+def _compute_audio_track_count(scene_plan: ScenePlan) -> int:
+    """Return the number of audio tracks required for *scene_plan*.
+
+    Music is allocated its own audio track when narration is also
+    present so both segments can span the full scene without
+    overlapping (AITL_SPEC §7.3).
+    """
+    if scene_plan.narration is not None and scene_plan.music is not None:
+        return 2
+    return 1
 
 
 def _create_track(kind: str, index: int = 0) -> Track:
@@ -293,12 +313,15 @@ def _get_track_name(kind: str, index: int) -> str:
     """Get human-readable track name.
 
     For effects tracks, appends the 1-based index: "Effects 1", "Effects 2".
+    For the second audio track (music), uses "Music".
     For other kinds, returns the standard name.
 
     """
     base_name = _TRACK_NAMES.get(kind, kind)
     if kind == TRACK_KIND_EFFECTS:
         return f"{base_name} {index + 1}"
+    if kind == TRACK_KIND_AUDIO and index > 0:
+        return "Music"
     return base_name
 
 
@@ -311,6 +334,7 @@ def _build_track_metadata(kind: str, index: int = 0) -> dict[str, Any]:
         - ``generator_version``   — TG version identifier.
         - ``planning_source``     — ``"ScenePlan"`` (source type).
         - ``effects_track_index`` — zero-based index (effects tracks only).
+        - ``audio_track_index``   — zero-based index (audio tracks only).
     """
     meta: dict[str, Any] = {
         "track_kind": kind,
@@ -319,6 +343,8 @@ def _build_track_metadata(kind: str, index: int = 0) -> dict[str, Any]:
     }
     if kind == TRACK_KIND_EFFECTS:
         meta["effects_track_index"] = index
+    if kind == TRACK_KIND_AUDIO:
+        meta["audio_track_index"] = index
     return meta
 
 

@@ -15,6 +15,7 @@ Models:
     - ``WordTiming``        — word-level timing for animated captions
     - ``TransitionPlan``    — transition specification
     - ``NarrationPlan``     — narration timing and asset reference
+    - ``MusicPlan``         — background music specification
     - ``SubtitlePlan``      — subtitle or caption segment
     - ``ShotPlan``          — single visual shot
     - ``ScenePlan``         — single scene definition
@@ -233,6 +234,54 @@ class NarrationPlan:
 
 
 @dataclass(frozen=True)
+class MusicPlan:
+    """Background music specification for a scene.
+
+    Contains the search query used to discover music plus playback
+    settings.  The ``asset`` reference is populated by the Timeline
+    Generator music step after a successful search and registration —
+    it is ``None`` before that so callers can build plans without
+    knowing the selected track.
+
+    Attributes:
+        query:     Music search query (e.g. ``"ambient piano"``).
+        volume:    Music volume multiplier. Must be >= 0.0 and <= 1.0.
+        fade_in:   Fade-in duration in seconds. Must be >= 0.0.
+        fade_out:  Fade-out duration in seconds. Must be >= 0.0.
+        duck:      When ``True``, the music is ducked under narration.
+        asset:     Reference to the selected music asset. Set by the
+                   music step after search; ``None`` before.
+        metadata:  Optional music metadata.
+
+    Raises:
+        ValueError: If music parameters are invalid.
+
+    """
+
+    query: str = field()
+    volume: float = 1.0
+    fade_in: float = 0.5
+    fade_out: float = 0.5
+    duck: bool = True
+    asset: AssetReference | None = None
+    metadata: dict[str, Any] | None = None
+
+    def __post_init__(self) -> None:
+        """Validate construction parameters."""
+        if not self.query:
+            raise ValueError("MusicPlan.query must be a non-empty string.")
+        if self.volume < 0.0 or self.volume > 1.0:
+            msg = f"MusicPlan.volume must be >= 0.0 and <= 1.0, got {self.volume}."
+            raise ValueError(msg)
+        if self.fade_in < 0.0:
+            msg = f"MusicPlan.fade_in must be >= 0.0, got {self.fade_in}."
+            raise ValueError(msg)
+        if self.fade_out < 0.0:
+            msg = f"MusicPlan.fade_out must be >= 0.0, got {self.fade_out}."
+            raise ValueError(msg)
+
+
+@dataclass(frozen=True)
 class SubtitlePlan:
     """Subtitle or caption segment for a scene.
 
@@ -350,6 +399,7 @@ class ScenePlan:
         name:                   Human-readable scene name.
         shot_plans:             Ordered list of visual shots in this scene.
         narration:              Optional narration for this scene.
+        music:                  Optional background music for this scene.
         subtitle_plans:         Optional subtitle segments for this scene.
         transition_in:          Optional transition into this scene (from
                                 the previous scene).
@@ -375,6 +425,7 @@ class ScenePlan:
     transition_out: TransitionPlan | None = None
     timing_target_seconds: float | None = None
     metadata: dict[str, Any] | None = None
+    music: MusicPlan | None = None
 
     def __post_init__(self) -> None:
         """Validate construction parameters."""

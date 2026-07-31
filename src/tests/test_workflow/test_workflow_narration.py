@@ -343,10 +343,10 @@ class TestExecuteFinalizingPipeline:
         assert narration["asset_type"] == "audio"
         assert str(wav_path) in narration["url"]
 
-        # The timeline's NarrationClip references the same asset id.
-        clip = renderer.aitl["scenes"][0]["tracks"][0]["segments"][0]
-        assert clip["aitl_schema"] == "NarrationClip.1"
-        assert clip["asset_id"] == aid
+        # The timeline's NarrationClip references the same asset id
+        # (Project.1 wire format: scenes under `timeline`, clip as asset_ref).
+        clip = renderer.aitl["timeline"]["scenes"][0]["tracks"][0]["segments"][0]
+        assert clip["clip"]["asset_ref"] == aid
 
     def test_output_path_uses_project_id(
         self,

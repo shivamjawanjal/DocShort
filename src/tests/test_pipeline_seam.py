@@ -12,12 +12,16 @@ production objects with a stub provider.
 from __future__ import annotations
 
 import json
+from typing import Any
 from unittest.mock import MagicMock
 
 from docshort.ai_director import AIDirector
+from docshort.assets.search.models import AssetSearchResult
+from docshort.assets.types import AssetType
 from docshort.config.models import Config
 from docshort.planner import ScenePlanner
 from docshort.script_generator import ScriptGenerator
+from docshort.timeline.models import MusicClip
 from docshort.timeline_generator import TimelineGenerator
 from docshort.workflow import WorkflowEngine, WorkflowRequest
 from docshort.workflow.models import WorkflowStatus
@@ -145,6 +149,75 @@ def _make_engine() -> WorkflowEngine:
     return WorkflowEngine(ai_director=director)
 
 
+# ------------------------------------------------------------------
+# Music-enabled pipeline (TASK-041 M6)
+# ------------------------------------------------------------------
+
+
+class _FakeMusicSearch:
+    """Search service fake returning one deterministic music track."""
+
+    def __init__(self) -> None:
+        self.results = [
+            AssetSearchResult(
+                id="e2e-music-1",
+                provider="freesound",
+                type=AssetType.MUSIC,
+                url="https://cdn.freesound.org/previews/e2e/1-hq.mp3",
+                duration=30.0,
+                license="CC0",
+            )
+        ]
+
+    def search(self, query: Any) -> list[AssetSearchResult]:
+        return self.results
+
+
+class _SeamAsset:
+    def __init__(self, asset_id: str, status: str = "READY") -> None:
+        self.id = asset_id
+        self.status = status
+
+
+class _SeamRegistry:
+    def __init__(self, assets: dict[str, _SeamAsset]) -> None:
+        self._assets = assets
+
+    def get(self, asset_id: str) -> _SeamAsset:
+        # Any pre-existing placeholder reference passes validation,
+        # matching _make_mock_asset_manager() above.
+        return _SeamAsset(asset_id)
+
+
+class _MusicAssetManager:
+    """Fake manager that registers music assets and passes validation."""
+
+    def __init__(self) -> None:
+        self.assets: dict[str, _SeamAsset] = {}
+
+    @property
+    def registry(self) -> _SeamRegistry:
+        return _SeamRegistry(self.assets)
+
+    def find_asset(self, asset_id: str, by: str = "id") -> _SeamAsset | None:
+        return self.assets.get(asset_id)
+
+    def register_asset(
+        self,
+        uri: str,
+        *,
+        source_uri: str | None = None,
+        owner: Any = None,
+        provider: str | None = None,
+        generator: str | None = None,
+        asset_id: str | None = None,
+    ) -> _SeamAsset:
+        assert asset_id is not None
+        asset = _SeamAsset(asset_id)
+        self.assets[asset_id] = asset
+        return asset
+
+
 # ============================================================================
 # Tests
 # ============================================================================
@@ -213,6 +286,71 @@ class TestPipelineSeam:
         # Timeline generation produced timeline data
         timeline = dr.timeline_result.timeline
         assert timeline
+
+    def test_pipeline_with_music_produces_music_clip(self) -> None:
+        """A music search service yields a MusicClip in the timeline.
+
+        Exercises the full TASK-041 seam: WorkflowEngine → AIDirector
+        → TimelineGenerator (music step) → MusicClip on an audio track.
+        """
+        provider = _StubLLMProvider()
+        script_gen = ScriptGenerator(provider=provider)
+        scene_planner = ScenePlanner(provider=provider)
+        timeline_gen = TimelineGenerator(
+            asset_manager=_MusicAssetManager(),
+            config=Config(),
+            music_search_service=_FakeMusicSearch(),
+        )
+        director = AIDirector(
+            script_generator=script_gen,
+            scene_planner=scene_planner,
+            timeline_generator=timeline_gen,
+        )
+        engine = WorkflowEngine(ai_director=director)
+
+        request = WorkflowRequest(
+            project_id="test-seam-music-001",
+            prompt="Create a documentary about AI.",
+        )
+
+        result = engine.execute(request)
+
+        assert result.status == WorkflowStatus.COMPLETED
+        dr = result.director_result
+        assert dr is not None and dr.timeline_result is not None
+
+        timeline = dr.timeline_result.timeline
+        music_clips = [
+            clip
+            for scene in timeline.scenes
+            for track in scene.tracks
+            for clip in track.segments
+            if isinstance(clip, MusicClip)
+        ]
+        assert len(music_clips) >= 1
+        assert music_clips[0].asset_id.startswith("music-")
+
+    def test_pipeline_without_music_has_no_music_clip(self) -> None:
+        """Without a music search service the timeline is narration-only."""
+        engine = _make_engine()
+        request = WorkflowRequest(
+            project_id="test-seam-nomusic-001",
+            prompt="Create a documentary about AI.",
+        )
+
+        result = engine.execute(request)
+
+        dr = result.director_result
+        assert dr is not None and dr.timeline_result is not None
+        timeline = dr.timeline_result.timeline
+        music_clips = [
+            clip
+            for scene in timeline.scenes
+            for track in scene.tracks
+            for clip in track.segments
+            if isinstance(clip, MusicClip)
+        ]
+        assert music_clips == []
 
     def test_deterministic_on_identical_inputs(self) -> None:
         """Same inputs produce the same script and scene IDs."""

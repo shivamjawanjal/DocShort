@@ -20,7 +20,8 @@ htmlcov/
 # ── Rust ────────────────────────────────────────────────
 renderer/target/
 **/target/
-Cargo.lock
+
+# NOTE: renderer/Cargo.lock is intentionally tracked (reproducible release builds).
 
 # ── C++ ─────────────────────────────────────────────────
 audio-engine/build/
