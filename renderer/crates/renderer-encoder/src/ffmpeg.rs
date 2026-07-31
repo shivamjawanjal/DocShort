@@ -282,6 +282,7 @@ fn find_ffprobe() -> Result<PathBuf, RenderError> {
     // Try the same directory as ffmpeg first
     if let Ok(ffmpeg_path) = find_ffmpeg() {
         if let Some(parent) = ffmpeg_path.parent() {
+            #[cfg(target_os = "windows")]
             let ffprobe_in_dir = parent.join("ffprobe.exe");
             #[cfg(not(target_os = "windows"))]
             let ffprobe_in_dir = parent.join("ffprobe");
