@@ -69,13 +69,13 @@ Use conventional commits:
 
 - **Python:** Use `ruff` for linting and formatting. Run `pre-commit` before committing.
 - **Rust:** Run `cargo fmt` and `cargo clippy`. All warnings must be resolved.
-- **C++:** Follow the C++ style guide in [engineering/CONVENTIONS.md](engineering/CONVENTIONS.md).
+- **C++:** *(reserved — stub code only; see ADR-004)* Follow the C++ style guide in [engineering/CONVENTIONS.md](engineering/CONVENTIONS.md) if working on reference stubs.
 
 ### Testing
 
 - **Python:** `pytest` with `pytest-asyncio`. Tests live in `src/tests/`.
-- **Rust:** `cargo test`. Integration tests use golden-file comparison.
-- **C++:** Google Test. Tests live in each crate's `tests/` directory.
+- **Rust:** `cargo test`. Integration tests use golden-file comparison. Architecture compliance tests enforce no `unsafe`/`unwrap()` in production code.
+- **C++:** *(reserved — no tests exist; see ADR-004)*
 
 ### Pre-Commit
 

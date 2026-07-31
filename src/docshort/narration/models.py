@@ -58,6 +58,7 @@ MAX_PITCH: float = 12.0
 MIN_VOLUME: float = 0.0
 """Minimum allowed volume multiplier."""
 
+
 MAX_VOLUME: float = 2.0
 """Maximum allowed volume multiplier."""
 

@@ -114,9 +114,7 @@ class AssetSizeError(AssetError):
         self.max_bytes = max_bytes
         detail = message
         if size_bytes is not None and max_bytes is not None:
-            detail = (
-                f"{detail}: {size_bytes} bytes exceeds maximum {max_bytes} bytes"
-            )
+            detail = f"{detail}: {size_bytes} bytes exceeds maximum {max_bytes} bytes"
         super().__init__(detail, field="size")
 
 

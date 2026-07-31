@@ -24,6 +24,7 @@ function in the ``validator`` module.
 from __future__ import annotations
 
 import copy
+import hashlib
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,6 +32,31 @@ from typing import Any
 # ---------------------------------------------------------------------------
 # Constants: supported values
 # ---------------------------------------------------------------------------
+
+NARRATION_ASSET_ID_PREFIX: str = "narration-"
+"""Prefix for deterministic narration asset identifiers."""
+
+
+def narration_asset_id(text: str) -> str:
+    """Return the deterministic asset id for a narration text.
+
+    The id is derived from a SHA-256 digest of the narration text so
+    the same text always maps to the same asset id, across processes
+    and machines (unlike Python's randomized ``hash()``).  The AI
+    Director assigns this id to narration plans, and the workflow
+    narration stage must register the synthesized wav under the same
+    id for the renderer to resolve it.
+
+    Args:
+        text: The narration text.
+
+    Returns:
+        An id like ``"narration-1a2b3c4d"``.
+
+    """
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+    return f"{NARRATION_ASSET_ID_PREFIX}{digest}"
+
 
 SUPPORTED_STYLES: tuple[str, ...] = (
     "documentary",
@@ -107,7 +133,7 @@ class ScriptGenerationRequest:
     """Input request for script generation.
 
     Contains all parameters needed to produce a ``Script`` via the
-    ``ScriptGeneratorProvider`` protocol.
+    ``ScriptGenerator`` orchestration class.
 
     Attributes:
         project_id:             Unique project identifier.

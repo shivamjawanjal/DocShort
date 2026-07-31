@@ -126,7 +126,7 @@ Understand and review:
 
 - FFmpeg
 - Rust renderer
-- C++ media engine
+- Rust audio/encoder crates (FFmpeg subprocess)
 - Audio pipeline
 - GPU acceleration
 - Motion engine

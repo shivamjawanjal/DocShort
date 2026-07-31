@@ -13,9 +13,7 @@ Sections:
 
 from __future__ import annotations
 
-import copy
 from dataclasses import FrozenInstanceError
-from typing import Any
 
 import pytest
 
@@ -24,9 +22,9 @@ from docshort.renderer.ipc.messages import (
     IpcProgress,
     IpcRequest,
     IpcRequestOptions,
+    IpcResolution,
     IpcSuccessResult,
 )
-
 
 # ===========================================================================
 # 1. IpcRequest
@@ -88,14 +86,14 @@ class TestIpcRequest:
 
     def test_from_dict_round_trip(self) -> None:
         """IpcRequest round-trips through from_dict/to_dict."""
-        opts = IpcRequestOptions(fps=30, resolution_width=1920)
+        opts = IpcRequestOptions(fps=30, resolution=IpcResolution(width=1920, height=1080))
         req = IpcRequest(input_path="/in.aitl", output_path="/out.mp4", options=opts)
         req2 = IpcRequest.from_dict(req.to_dict())
         assert req2.input_path == req.input_path
         assert req2.output_path == req.output_path
         assert req2.options is not None
         assert req2.options.fps == 30
-        assert req2.options.resolution_width == 1920
+        assert req2.options.resolution == IpcResolution(width=1920, height=1080)
 
     def test_from_dict_no_options(self) -> None:
         """IpcRequest.from_dict() handles missing options."""
@@ -122,8 +120,7 @@ class TestIpcRequestOptions:
         """IpcRequestOptions defaults to all None."""
         opts = IpcRequestOptions()
         assert opts.fps is None
-        assert opts.resolution_width is None
-        assert opts.resolution_height is None
+        assert opts.resolution is None
         assert opts.video_codec is None
         assert opts.audio_codec is None
         assert opts.quality is None
@@ -134,22 +131,22 @@ class TestIpcRequestOptions:
         opts = IpcRequestOptions(fps=30, video_codec="h264")
         d = opts.to_dict()
         assert d == {"fps": 30, "video_codec": "h264"}
-        assert "resolution_width" not in d
+        assert "resolution" not in d
         assert "threads" not in d
 
     def test_to_dict_all_set(self) -> None:
         """IpcRequestOptions.to_dict() includes all set values."""
         opts = IpcRequestOptions(
             fps=30,
-            resolution_width=1920,
-            resolution_height=1080,
+            resolution=IpcResolution(width=1920, height=1080),
             video_codec="h264",
             audio_codec="aac",
             quality="high",
             threads=4,
         )
         d = opts.to_dict()
-        assert len(d) == 7
+        assert len(d) == 6  # resolution is one nested key, not two flat keys
+        assert d["resolution"] == {"width": 1920, "height": 1080}
 
     def test_from_dict_round_trip(self) -> None:
         """IpcRequestOptions round-trips through from_dict/to_dict."""

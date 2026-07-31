@@ -1,148 +1,78 @@
 # DocShort AI — Task Queue
 
-**Last Updated:** 2026-07-26 (TASK-027 M1 COMPLETE)
+**Last Updated:** 2026-07-31 (TASK-040 COMPLETE)
 
 ---
 
-## completed
+## Completed
 
-| ID | Task | Module | Assignee | Status |
-|---|---|---|---|---|
-| TASK-012 | Timeline Engine Specification | Timeline | Platform Engineer | **APPROVED** (CTO Architecture Review) |
-| TASK-013 | Timeline Generator Specification | Timeline | Platform Engineer | **APPROVED** (CTO Architecture Review) |
+| ID | Task | Sprint | Notes |
+|---|---|---|---|
+| TASK-001 | PRD | Sprint 1 | Product Requirements Document |
+| TASK-002 | OKF Architecture | Sprint 1 | Knowledge framework structure |
+| TASK-003 | AITL Spec & Schema | Sprint 1 | AI Timeline Language specification |
+| TASK-004 | System Architecture | Sprint 1 | 24 modules, 4 layers, cross-language |
+| TASK-005 | Module Specifications | Sprint 1 | All module APIs defined |
+| TASK-006 | Repository Bootstrap | Sprint 1 | Config, CI, workspaces, docs |
+| TASK-007 | Configuration System | Sprint 2 | 7 Pydantic models, 6-layer merge, 77 tests |
+| TASK-008 | Logging Framework | Sprint 2 | Structured logging, SUCCESS level, 9 tests |
+| TASK-009 | CLI Framework | Sprint 2 | argparse CLI, project/asset/timeline commands |
+| TASK-010 | Project Manager | Sprint 2 | Lifecycle, advisory locking, AITL-aware |
+| TASK-011 | Asset Manager | Sprint 2 | Spec, implementation, integration — 184 tests |
+| TASK-012 | Timeline Engine | Sprint 3 | Specification + implementation |
+| TASK-013 | Timeline Generator + AITL Validator | Sprint 3 | 14 source modules, 316+ tests (12A/12B/12C) |
+| TASK-014 | Cache System | Sprint 4 | 7 source modules, 267 tests (M1 + M2) |
+| TASK-015 | Plugin Manager | Sprint 4 | 10 source modules, 592 tests (M1-M4) |
+| TASK-016 | Template Manager | Sprint 4 | 12 source modules, 715 tests (M1-M4) |
+| TASK-017 | Workflow Engine | Sprint 4 | 4 source modules, 569 tests (M1-M4) |
+| TASK-018 | AI Director | Sprint 4 | 4 source modules, 328 tests (M1, M2) |
+| TASK-019 | Script Generator | Sprint 4 | 10 source modules, 873 tests; wired into CLI |
+| TASK-020 | Scene Planner | Sprint 4 | 5 source modules, 330+ tests (M3A, M3B, M4) |
+| TASK-021 | TTS / Narration | Sprint 4 | M1-M4: 144+ tests |
+| TASK-022 | Renderer Python Module | Sprint 5 | 15 source modules, 671 tests (M1, M2, M3) |
+| TASK-023 | Renderer (Rust) | Sprint 5-6 | 11 Rust crates, 1679+ Rust + 148 Python tests, milestones M1-M3.5 |
+| TASK-024 | Motion Engine | Sprint 6 | 730+ tests, crate frozen, 8 presets |
+| TASK-025 | Camera Engine | Sprint 6 | 8 source modules, 258+ unit + 8 doc tests |
+| TASK-026 | Effects Engine | Sprint 6 | 13 source modules, 336+ unit + 8 doc tests |
+| TASK-027 | Subtitle Engine | Sprint 6 | M1-M3: 308 tests, 11 benchmarks |
+| TASK-028 | Audio Engine | Sprint 7 | FFmpeg subprocess, M1-M5: 392 tests |
+| TASK-029 | FFmpeg Engine | Sprint 7 | Multi-codec, multi-container: 255 tests |
+| TASK-030 | Exporter | Sprint 7 | M3-M5: 351 tests (unit + integration) |
+| TASK-031 | Integration Testing | Sprint 8 | IPC schema contract, pipeline seam tests |
+| TASK-032 M1 | `generate` CLI Command | Sprint 8 | `docshort generate --prompt` — 11 tests |
+| TASK-035 | Remote Asset Resolution | Sprint 8 | Pexels provider, plugin registration, asset workflow |
+| TASK-036 | Multi-Provider Asset Orchestration | Sprint 8 | AssetSearchService, RankingEngine, concurrent search |
+| TASK-037 | Multi-Provider Asset Expansion | Sprint 8 | Unsplash, Pixabay, metadata normalization, health tracking, fallback |
+| TASK-038 M1 | Wire Compositor into CLI Pipeline | Sprint 9 | Per-scene colored frames via FrameComposer |
+| TASK-038 M2 | Wire image loading & camera motion | Sprint 9 | Images + Ken Burns via renderer-image/renderer-motion |
+| TASK-038 M3 | Wire effects into pipeline | Sprint 9 | Effects on every compositor layer |
+| TASK-038 M4 | Wire subtitles into pipeline | Sprint 9 | Caption rendering + word highlighting |
+| TASK-038 M5 | Wire audio into pipeline | Sprint 9 | MP4 with synchronized mixed audio (10 integration tests) |
+| TASK-039 | `docshort generate` end-to-end MP4 | Sprint 9 | Audit + L1/L2/L4 closed (bin name, narration synthesis wiring, deterministic ids); L3 music documented as missing; duck determinism fix |
+| TASK-040 | Readiness Audit: end-to-end MP4 from prompt | Sprint 9 | `docs/reports/TASK-040_READINESS_AUDIT.md`: architecture 8.0 / pipeline 7.5 / release readiness 6.0; 36 pre-existing Python test failures; 5 ruff D104 errors on stub packages; music (L3) confirmed as only missing PRD feature; verdict: start TASK-041 |
+| TASK-042 | Debt hardening: 36 Python test failures, ruff D104 stubs, dead config, docs sync | Sprint 9 | `docs/reports/TASK-042_STABILIZATION_REPORT.md`: all 36 failures fixed (9384 passed / 0 failed / 1 skipped); 5 D104 resolved (4 stubs deleted, root `__init__.py` docstring); 5 mypy --strict errors fixed; dead config audited/classified; health 8.9/10 — ready for TASK-041 |
 
 ---
 
-## Sprint 3 Backlog (Priority Order)
+## Backlog
 
-| ID | Task | Module | Dependencies | Est. Effort | Status |
-|---|---|---|---|---|---|
-| TASK-013B | Timeline Generator Implementation | Timeline | TASK-013 | 3d | PLANNED |
-| TASK-014 | Cache System | Cache | TASK-007 | 2d | PLANNED |
-| TASK-015 | Plugin Manager | Plugins | TASK-007, TASK-008 | 2d | PLANNED |
-| TASK-016 | Template Manager | Templates | TASK-007 | 1d | PLANNED |
-
-## Sprint 4 Backlog (Priority Order)
-
-| ID | Task | Module | Dependencies | Est. Effort | Status |
-|---|---|---|---|---|---|
-| TASK-017 | Workflow Engine | Workflow | TASK-013B, TASK-015 | 3d | PLANNED |
-| TASK-018 | AI Director | Director | TASK-007, TASK-014 | 2d | PLANNED |
-| TASK-019 | Script Generator | Script | TASK-018, TASK-013B | 2d | PLANNED |
-| TASK-020 | Scene Planner | Planner | TASK-018, TASK-013B | 2d | PLANNED |
-| TASK-021 | TTS / Narration | TTS | TASK-018 | 2d | PLANNED |
-
-## Future Sprints (Unsorted)
-
-| ID | Task | Module | Dependencies | Est. Effort |
+| ID | Task | Module | Dependencies | Priority |
 |---|---|---|---|---|
-| TASK-023 | Renderer (Rust) | Renderer | TASK-022 | 5d |
-| TASK-024 | Motion Engine | Motion | None | 2d |
-| TASK-025 | Camera Engine | Camera | TASK-026 | 2d |
-| TASK-026 | Effects Engine | Effects | None | 3d |
-| TASK-027 | Subtitle Engine | Subtitle | None | 8d |
-| TASK-028 | Audio Engine (C++) | Audio | FFmpeg libs | 3d |
-| TASK-029 | FFmpeg Engine (C++) | FFmpeg | FFmpeg libs | 3d |
-| TASK-030 | Exporter | Exporter | TASK-028, TASK-029 | 2d |
+| TASK-041 | Music source + `MusicClip` producer (close L3) | Assets / Timeline Generator | TASK-040 | High |
+| TASK-043 | Release hardening: golden E2E test, telemetry, benchmark CI gate | Cross-cutting | TASK-041, TASK-042 | Medium |
+| TASK-038 M6 | Per-track volume/fade/loop in AITL | Renderer | TASK-038 M5 | Medium |
+| TASK-032 M2+ | Golden-file render tests | Renderer | TASK-038 M5 | Medium |
+| TASK-034 | CLI polish (progress bars, colors) | CLI | TASK-032 M1 | Low |
+| TASK-038 | Cloud deployment config | DevOps | — | Low |
 
-### TASK-027 — Subtitle Engine Implementation Plan
+---
 
-**Architecture:** ADR-012 (accepted 2026-07-26)
-**Total Estimate:** 8 days across 3 milestones
-**Classification:** Production Hardening + Controlled Feature Expansion
-
-#### M1 — Bug Fixes & Production Infrastructure (3 Days) ✅ COMPLETE
-
-* Replace `expect()` with proper error propagation in font.rs ✅
-* Remove silent `unwrap_or(0.0)` measurement failures in layout.rs ✅
-* Fix word spacing mismatch between `break_into_lines` and `position_lines` ✅
-* Introduce `SubtitleError` (4 variants: Font, Layout, Render, Validation) ✅
-* Add `SubtitleValidator` (6 validation methods) ✅
-* Add `no_expect` architecture compliance tests ✅
-* Remove unused dependencies (`serde`, `tracing`) ✅
-* Reduce `render_words` visibility from `pub` to `pub(crate)` ✅
-* Reorganize tests to modern `tests/` subdirectory pattern (architecture, boundary, determinism, regression, stress)
-
-**Deliverable:** Production-hardened subtitle renderer with no functional changes to public API. ✅ DELIVERED
-
-#### M2 — Performance & Animation (3 Days)
-
-* Glyph cache (HashMap, manual clear)
-* Layout cache (HashMap, manual clear)
-* Eliminate repeated font parsing in `measure_text_width`
-* Fade animation (opacity interpolation)
-* Colour animation (per-channel lerp)
-* Configurable pill colour
-* Criterion benchmarks (render_caption, layout, glyph_rasterize, stroke_render)
-* Stress tests (100-word caption, 1000-frame sequence)
-
-**Deliverable:** Performance improvements and animation support without breaking API compatibility.
-
-#### M3 — Advanced Features (2 Days)
-
-* Karaoke rendering (sweep highlight across word width)
-* Typewriter mode (progressive word reveal)
-* Font fallback chain (primary → fallback on missing glyph)
-* Extended integration tests
-
-**Deliverable:** Advanced subtitle rendering capabilities.
-
-#### Quality Gates
-
-Each milestone must pass before merge:
-
-* `cargo fmt --all -- --check`
-* `cargo clippy --workspace --all-targets -- -D warnings`
-* All tests passing (`cargo test -p renderer-subtitle`)
-* No public API regressions (existing `render_caption` signature unchanged)
-
-#### Merge Strategy
-
-```
-M1 → main
-M2 → main
-M3 → main
-```
-
-Each milestone is independently releasable. M1 is purely bug fixes and infrastructure — zero regression risk. M2 adds features behind existing API. M3 adds features behind existing API.
-
-#### Deferred Work
-
-Subtitle format parsers are **not** part of TASK-027. They belong to TASK-027.1.
+## Deferred Work
 
 | Feature | Task | Notes |
 |---|---|---|
 | SRT parser | TASK-027.1 | Parse SRT files → Vec of Caption |
 | WebVTT parser | TASK-027.1 | Parse WebVTT files → Vec of Caption |
 | SubtitleParser trait | TASK-027.1 | Common interface for all format parsers |
-
-## Completed
-
-| ID | Task | Completed | Sprint | Notes |
-|---|---|---|---|---|
-| TASK-001 | PRD | Sprint 1 | Sprint 1 | Product Requirements Document |
-| TASK-002 | OKF Architecture | Sprint 1 | Sprint 1 | Knowledge framework structure |
-| TASK-003 | AITL Spec & Schema | Sprint 1 | Sprint 1 | AI Timeline Language specification |
-| TASK-004 | System Architecture | Sprint 2 | Sprint 1 | 23 modules, 4 layers, cross-language |
-| TASK-005 | Module Specifications | Sprint 2 | Sprint 1 | All module APIs defined |
-| TASK-006 | Repository Bootstrap | Sprint 2 | Sprint 1 | Config, CI, workspaces, docs |
-| TASK-007 | Configuration System | Sprint 2 | Sprint 2 | 7 Pydantic models, 6-layer merge, 77 tests |
-| TASK-008 | Logging Framework | Sprint 2 | Sprint 2 | Structured logging, SUCCESS level, 9 tests |
-| TASK-009 | CLI Framework | Sprint 2 | Sprint 2 | argparse CLI, project/asset commands |
-| TASK-010 | Project Manager | Sprint 2 | Sprint 2 | Lifecycle, advisory locking, AITL-aware |
-| TASK-011A | Asset Mgmt Spec | Sprint 2 | Sprint 2 | 37-section specification |
-| TASK-011B | Asset Manager Impl | Sprint 2 | Sprint 2 | 10 modules, 146 tests |
-| TASK-011C | Asset Manager Integration | Sprint 2 | Sprint 2 | CLI commands, 38 integration tests |
-
-## Future (Post-MVP)
-
-| ID | Task | Module |
-|---|---|---|
-| TASK-031 | Integration testing | Tests |
-| TASK-032 | Golden-file render tests | Tests |
-| TASK-033 | Documentation pass | Docs |
-| TASK-034 | CLI polish (progress bars, colors) | CLI |
-| TASK-035 | Plugin system examples | Plugins |
-| TASK-036 | Performance benchmarks | All |
-| TASK-037 | Multi-language support | Script |
-| TASK-038 | Cloud deployment config | DevOps |
+| `docshort serve` HTTP API | TASK-044 | HTTP API gateway mode (renumbered from TASK-041 by TASK-040 audit roadmap) |
+| `docshort batch` | TASK-045 | Batch processing CSV (renumbered from TASK-042 by TASK-040 audit roadmap) |

@@ -6,7 +6,7 @@
 |---|---|---|---|
 | Python | 3.11+ | `ruff format` | `ruff check` |
 | Rust | Edition 2024 | `rustfmt` | `clippy` |
-| C++ | C++20 | `clang-format` | `clang-tidy` |
+| C++ | *(reserved — stub code only)* | `clang-format` | `clang-tidy` |
 | CMake | 3.20+ | — | — |
 
 ## Python Conventions
@@ -25,8 +25,12 @@
 - FFI functions must be `unsafe extern "C"` and documented with safety invariants.
 - Use rayon for pixel-level parallelism; use `par_iter()` not `thread::spawn`.
 - No panicking code in the rendering hot path. Use `Result` everywhere.
+- FFmpeg operations use subprocess (`std::process::Command`), not FFI.
 
-## C++ Conventions
+## C++ Conventions (Reserved — For Reference Stubs Only)
+
+> C++ engine directories contain stub code only. No C++ compilation is required
+> for standard development. See [ADR-004](../docs/adr/ADR-004-media-backend.md).
 
 - RAII throughout. No raw `new`/`delete`.
 - Use `std::vector` and `std::string`, not C arrays.
@@ -48,7 +52,7 @@
 
 - Python: pytest with `pytest-asyncio`. Fixtures live in `conftest.py`.
 - Rust: integration tests in `renderer/tests/`. Use golden-file comparison for render output.
-- C++: Google Test. Tests in each crate's `tests/` directory.
+- C++: *(reserved — no tests exist; see ADR-004)*
 
 ## Git
 

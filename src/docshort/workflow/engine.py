@@ -94,6 +94,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from docshort.workflow._protocols import AIDirectorProtocol
 from docshort.workflow.exceptions import (
     WorkflowExecutionError,
     WorkflowValidationError,
@@ -174,11 +175,14 @@ def _is_terminal(status: WorkflowStatus) -> bool:
 class WorkflowEngine:
     """Orchestration layer for the Workflow Engine pipeline.
 
-    Coordinates the AI Director into a single deterministic workflow.
+    Coordinates the AI Director and Renderer into a single
+    deterministic workflow.
 
     ``WorkflowEngine`` has:
 
         - One required constructor parameter (``ai_director``).
+        - One optional constructor parameter (``renderer``) for
+          rendering support.
         - Two optional constructor parameters (``cache``,
           ``asset_manager``) for future use.
         - No instance state beyond its configuration.
@@ -221,7 +225,8 @@ class WorkflowEngine:
 
     def __init__(
         self,
-        ai_director: Any,
+        ai_director: AIDirectorProtocol,
+        renderer: Any | None = None,
         asset_manager: Any | None = None,
         cache: Any | None = None,
     ) -> None:
@@ -229,6 +234,8 @@ class WorkflowEngine:
 
         Args:
             ai_director:    An ``AIDirector`` instance.
+            renderer:       Optional ``Renderer`` instance.
+                            Defaults to ``None``.
             asset_manager:  Optional ``AssetManager`` instance.
                             Defaults to ``None``.
             cache:          Optional ``Cache`` instance.
@@ -242,12 +249,13 @@ class WorkflowEngine:
         _validate_dependencies(
             ai_director=ai_director,
         )
-        self._ai_director: Any = ai_director
+        self._ai_director: AIDirectorProtocol = ai_director
+        self._renderer: Any | None = renderer
         self._asset_manager: Any | None = asset_manager
         self._cache: Any | None = cache
 
     @property
-    def ai_director(self) -> Any:
+    def ai_director(self) -> AIDirectorProtocol:
         """Return the AI Director dependency.
 
         Returns:
@@ -255,6 +263,16 @@ class WorkflowEngine:
 
         """
         return self._ai_director
+
+    @property
+    def renderer(self) -> Any | None:
+        """Return the optional Renderer dependency.
+
+        Returns:
+            The Renderer instance, or ``None``.
+
+        """
+        return self._renderer
 
     @property
     def asset_manager(self) -> Any | None:
@@ -391,12 +409,12 @@ class WorkflowEngine:
             )
 
         # -- Stage 3: FINALIZING -----------------------------------------
-        _, finalizing_summary = _run_stage(
+        renderer_result, finalizing_summary = _run_stage(
             stage=WorkflowStage.FINALIZING,
             request=request,
             progress_callback=progress_callback,
             executor=_execute_finalizing,
-            dependencies=(),
+            dependencies=(director_result, self._renderer, self._asset_manager),
         )
         summaries.append(finalizing_summary)
 
@@ -439,6 +457,7 @@ class WorkflowEngine:
             status=WorkflowStatus.COMPLETED,
             total_time_ms=total_ms,
             director_result=director_result,
+            renderer_result=renderer_result,
             stages_completed=tuple(stages_completed),
             stage_summaries=tuple(summaries),
             summary=summary,
@@ -451,6 +470,7 @@ class WorkflowEngine:
             workflow_id=result.workflow_id,
             total_time_ms=result.total_time_ms,
             director_result=result.director_result,
+            renderer_result=result.renderer_result,
             stages_completed=result.stages_completed,
             stage_summaries=result.stage_summaries,
             summary=WorkflowSummary(
@@ -523,6 +543,7 @@ class WorkflowEngine:
         ]
         summaries: list[WorkflowStageSummary] = list(checkpoint.stage_summaries)
         director_result: Any = checkpoint.director_result
+        renderer_result: Any = None
 
         # Rebuild the request from the checkpoint data
         # The request is embedded in checkpoint.data or must be provided
@@ -598,12 +619,12 @@ class WorkflowEngine:
                 stages_completed.append(WorkflowStage.AI_DIRECTOR)
 
             elif current_stage == WorkflowStage.FINALIZING:
-                _, stage_summary = _run_stage(
+                renderer_result, stage_summary = _run_stage(
                     stage=WorkflowStage.FINALIZING,
                     request=request,
                     progress_callback=progress_callback,
                     executor=_execute_finalizing,
-                    dependencies=(),
+                    dependencies=(director_result, self._renderer, self._asset_manager),
                 )
                 summaries.append(stage_summary)
 
@@ -640,6 +661,7 @@ class WorkflowEngine:
             workflow_id=checkpoint.workflow_id,
             total_time_ms=total_ms,
             director_result=director_result,
+            renderer_result=renderer_result,
             stages_completed=tuple(stages_completed),
             stage_summaries=tuple(summaries),
             summary=WorkflowSummary(
@@ -814,7 +836,7 @@ def validate_workflow_request(
 
 
 def _validate_dependencies(
-    ai_director: Any,
+    ai_director: AIDirectorProtocol | None,
 ) -> None:
     """Validate that required dependencies are non-None.
 
@@ -1117,20 +1139,110 @@ def _execute_ai_director(
 
 def _execute_finalizing(
     request: WorkflowRequest,
-    *_args: Any,
-) -> None:
+    director_result: Any,
+    renderer: Any,
+    asset_manager: Any | None = None,
+) -> Any:
     """Execute the finalizing stage.
 
-    Aggregates results and performs any finalization.  In Milestone 2,
-    this is a no-op that records timing and progress.
+    If a ``director_result`` with a timeline and a ``renderer`` are
+    both available, serialises the timeline to AITL JSON, writes it
+    to a temporary file, and invokes the renderer to produce the
+    final MP4 output.
+
+    When an ``asset_manager`` is provided the stage resolves every
+    ``asset_id`` reference in the timeline via ``AssetManager`` and
+    injects the resolved ``assets`` array into the AITL document so
+    the renderer can locate media files.
+
+    When rendering is not needed (no result, no renderer) this
+    function returns ``None`` and records timing + progress only.
 
     Args:
-        request: The original workflow request.
-        *_args: Ignored (for signature compatibility).
+        request:         The original workflow request.
+        director_result: Result from AI Director, or ``None``.
+        renderer:        A ``Renderer`` instance, or ``None``.
+        asset_manager:   Optional ``AssetManager`` for resolving
+                         asset references in the timeline.
+
+    Returns:
+        A ``RendererResult`` if rendering was performed, or ``None``
+        if no rendering was needed.
+
+    Raises:
+        WorkflowExecutionError: If any asset_id in the timeline cannot
+            be found in the AssetManager registry.
+        Exception: Any exception from the renderer is propagated
+            to the caller for wrapping.
 
     """
-    # Milestone 2: finalizing is a no-op.
-    # Future milestones may aggregate cache writes, asset cleanup, etc.
+    # Safety: no director result or no renderer -> no-op
+    if director_result is None or renderer is None:
+        return None
+
+    # Safety: no timeline result -> no-op
+    timeline_result = getattr(director_result, "timeline_result", None)
+    if timeline_result is None:
+        return None
+
+    # Safety: no timeline engine object -> no-op
+    timeline = getattr(timeline_result, "timeline", None)
+    if timeline is None:
+        return None
+
+    # Lazy imports to keep module-level imports clean
+    import json
+    import os
+    import tempfile
+    from contextlib import suppress
+
+    from docshort.renderer.models import RendererRequest
+    from docshort.timeline.serializer import aitl_timeline_to_dict
+
+    # 1. Serialise Timeline to AITL JSON dict
+    aitl_dict = aitl_timeline_to_dict(timeline)
+
+    # 2. Resolve assets if AssetManager is available
+    if asset_manager is not None:
+        # Synthesize + register narration wavs first so the timeline's
+        # NarrationClip asset references resolve (TASK-039).
+        from docshort.workflow.narration import synthesize_narration_assets
+
+        synthesize_narration_assets(director_result, asset_manager)
+        assets = _resolve_timeline_assets(timeline, asset_manager)
+        if assets:
+            aitl_dict["assets"] = assets
+
+    aitl_json = json.dumps(aitl_dict, indent=2)
+
+    # 2. Write to a temporary .aitl.json file
+    fd, temp_path = tempfile.mkstemp(suffix=".aitl.json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(aitl_json)
+
+        # 3. Build output path: exports/<project_id>.mp4
+        output_dir = os.path.join(os.getcwd(), "exports")
+        os.makedirs(output_dir, exist_ok=True)
+        output_path = os.path.join(
+            output_dir,
+            f"{request.project_id}.mp4",
+        )
+
+        # 4. Construct RendererRequest and invoke renderer
+        render_request = RendererRequest(
+            input_path=temp_path,
+            output_path=output_path,
+        )
+
+        # pass through the renderer (it already accepts RendererRequest)
+        renderer_result = renderer.render(render_request)
+        return renderer_result
+
+    finally:
+        # 5. Clean up the temporary AITL file
+        with suppress(OSError):
+            os.unlink(temp_path)
 
 
 # ---------------------------------------------------------------------------
@@ -1153,6 +1265,84 @@ def _copy_metadata(
     if metadata is None:
         return None
     return dict(metadata)
+
+
+# ---------------------------------------------------------------------------
+# Internal helpers -- asset resolution
+# ---------------------------------------------------------------------------
+
+
+def _resolve_timeline_assets(
+    timeline: Any,
+    asset_manager: Any,
+) -> list[dict[str, Any]]:
+    """Collect and resolve all asset references in a timeline.
+
+    Walks every scene, track, and segment looking for ``asset_id``
+    attributes.  Each unique asset ID is looked up in the
+    ``AssetManager``, resolved to a local file path, and returned as
+    a list of ``{id, url, asset_type}`` dicts suitable for the AITL
+    ``assets`` array.
+
+    Args:
+        timeline:      A ``Timeline`` (or duck-typed equivalent).
+        asset_manager: An ``AssetManager`` instance.
+
+    Returns:
+        A list of resolved asset dicts, one per unique ``asset_id``.
+
+    Raises:
+        WorkflowExecutionError: If an ``asset_id`` cannot be found in
+            the asset registry.
+
+    """
+    # Collect unique asset IDs from all segments that carry one.
+    asset_ids: set[str] = set()
+    scenes = getattr(timeline, "scenes", [])
+    for scene in scenes:
+        tracks = getattr(scene, "tracks", [])
+        for track in tracks:
+            segments = getattr(track, "segments", [])
+            for seg in segments:
+                asset_id: str | None = getattr(seg, "asset_id", None)
+                if asset_id:
+                    asset_ids.add(asset_id)
+
+    if not asset_ids:
+        return []
+
+    # Resolve each unique asset ID.
+    resolved: list[dict[str, Any]] = []
+    for asset_id in sorted(asset_ids):
+        # 1. Locate asset via AssetManager.find_asset()
+        asset = asset_manager.find_asset(asset_id, by="id")
+        if asset is None:
+            raise WorkflowExecutionError(
+                f"Asset '{asset_id}' referenced in timeline not found in AssetManager registry.",
+                stage="finalizing",
+            )
+
+        # 2. Resolve asset URI to a local file path.
+        # ponytail: resolve_asset raises AssetResolutionError; _run_stage wraps it
+        resolved_path = asset_manager.resolve_asset(asset.uri)
+
+        # 3. Convert Path -> string for JSON serialisation.
+        url = str(resolved_path)
+
+        # 4. Build dict matching the Rust Asset struct.
+        # Real Asset.type is an AssetType(str, Enum); str() of a str-Enum
+        # yields "AssetType.AUDIO", so use .value (plain-string mock assets
+        # keep working via getattr default).
+        asset_type = getattr(asset.type, "value", asset.type)
+        resolved.append(
+            {
+                "id": asset_id,
+                "url": url,
+                "asset_type": str(asset_type),
+            }
+        )
+
+    return resolved
 
 
 # ---------------------------------------------------------------------------

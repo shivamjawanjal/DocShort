@@ -473,6 +473,8 @@ class WorkflowResult:
                               in milliseconds.
         director_result:      Result from AI Director (or ``None``
                               if the stage was skipped or failed).
+        renderer_result:      Result from Renderer (or ``None``
+                              if the stage was skipped or failed).
         stages_completed:     Ordered list of stages that were
                               successfully completed.
         stage_summaries:      Per-stage execution summaries.
@@ -486,6 +488,7 @@ class WorkflowResult:
     workflow_id: str = field(default_factory=_generate_id)
     total_time_ms: float = 0.0
     director_result: Any = None
+    renderer_result: Any = None
     stages_completed: tuple[WorkflowStage, ...] = field(
         default_factory=tuple,
     )
@@ -518,6 +521,10 @@ class WorkflowResult:
         if self.director_result is not None:
             d["director_result"] = _serialize_result(
                 self.director_result,
+            )
+        if self.renderer_result is not None:
+            d["renderer_result"] = _serialize_result(
+                self.renderer_result,
             )
         if self.summary is not None:
             d["summary"] = self.summary.to_dict()
@@ -562,6 +569,7 @@ class WorkflowResult:
             stages_completed=stages_completed,
             stage_summaries=stage_summaries,
             summary=summary,
+            renderer_result=data.get("renderer_result"),
             metadata=_deep_copy_metadata(data.get("metadata")),
         )
 

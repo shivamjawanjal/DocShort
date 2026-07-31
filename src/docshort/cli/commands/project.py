@@ -80,8 +80,7 @@ def cmd_doctor(
         "missing_dirs": report.missing_dirs,
         "missing_files": report.missing_files,
         "checksum_mismatches": [
-            {"path": p, "expected": e, "actual": a}
-            for p, e, a in report.checksum_mismatches
+            {"path": p, "expected": e, "actual": a} for p, e, a in report.checksum_mismatches
         ],
         "errors": report.errors,
     }

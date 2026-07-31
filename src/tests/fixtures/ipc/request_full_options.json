@@ -1,0 +1,15 @@
+{
+  "input_path": "/project/test.aitl",
+  "options": {
+    "audio_codec": "aac",
+    "fps": 30,
+    "quality": "high",
+    "resolution": {
+      "height": 1080,
+      "width": 1920
+    },
+    "threads": 4,
+    "video_codec": "h264"
+  },
+  "output_path": "/output/test.mp4"
+}

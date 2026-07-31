@@ -12,7 +12,9 @@ DocShort uses [Criterion.rs](https://bheisler.github.io/criterion.rs/book/) for 
 - HTML reports with interactive graphs
 - Regression detection
 
-**Current benchmarked crate:** `renderer-motion` (22 benchmarks, 7 groups)
+**Benchmarked crates:**
+- `renderer-motion` (22 benchmarks, 7 groups)
+- `renderer-subtitle` (19 benchmarks, 4 groups)
 
 ---
 
@@ -22,6 +24,25 @@ DocShort uses [Criterion.rs](https://bheisler.github.io/criterion.rs/book/) for 
 
 ```bash
 cargo bench -p renderer-motion
+```
+
+### renderer-subtitle Benchmarks
+
+```bash
+# All subtitle benchmarks
+cargo bench -p renderer-subtitle
+
+# Render caption (end-to-end)
+cargo bench -p renderer-subtitle --bench render_caption
+
+# Layout only
+cargo bench -p renderer-subtitle --bench layout
+
+# Glyph rasterization
+cargo bench -p renderer-subtitle --bench glyph_rasterize
+
+# Stroke rendering
+cargo bench -p renderer-subtitle --bench stroke_render
 ```
 
 ### Single Benchmark Group
@@ -138,7 +159,9 @@ motion_engine_evaluate/opacity_single
 | < 1% | < 0.05 | **Noise** — likely not meaningful |
 | Any | > 0.05 | **Within noise** — no action needed |
 
-### Current Baseline (v0.38.0)
+### Current Baseline (v0.43.0)
+
+#### renderer-motion
 
 | Benchmark | Time |
 |-----------|------|
@@ -146,6 +169,34 @@ motion_engine_evaluate/opacity_single
 | `easing/linear` | ~240 ps |
 | `matrix_operations/multiply` | ~500 ps |
 | `compute_frame_transform/ken_burns_slow_in` | ~138 ns |
+
+#### renderer-subtitle (v0.43.0 — TASK-027 M2 baseline)
+
+| Benchmark | Time |
+|-----------|------|
+| **render_caption** | |
+| `single_word` | ~45 µs |
+| `ten_words` | ~310 µs |
+| `fifty_words_wrapped` | ~1.34 ms |
+| `highlighted_word` | ~1.01 ms |
+| `stroke_enabled` | ~2.15 ms |
+| `pill_enabled` | ~248 µs |
+| **layout** | |
+| `layout_caption_10_words` | ~3.78 µs |
+| `layout_caption_50_words` | ~23.9 µs |
+| `layout_caption_100_words` | ~47.1 µs |
+| `split_words_50` | ~1.85 µs |
+| **glyph_rasterize** | |
+| `ascii_glyph_42px` | ~5.16 µs |
+| `unicode_glyph_cjk_42px` | ~3.45 µs |
+| `ascii_glyph_96px` | ~21.6 µs |
+| `ascii_glyph_12px` | ~1.04 µs |
+| `ascii_glyph_42px_stroke_2` | ~71.6 µs |
+| `ascii_glyph_42px_no_stroke` | ~4.99 µs |
+| **stroke_render** | |
+| `stroke_width_1` | ~366 µs |
+| `stroke_width_2` | ~855 µs |
+| `stroke_width_4` | ~3.01 ms |
 
 ---
 
@@ -159,7 +210,7 @@ motion_engine_evaluate/opacity_single
 
 ### Regression Response Workflow
 
-1. **Identify regression**: `cargo bench -p renderer-motion` shows >5% increase
+1. **Identify regression**: `cargo bench -p renderer-motion` or `cargo bench -p renderer-subtitle` shows >5% increase
 2. **Bisect**: Run benchmarks on the specific change
 3. **Profile**: Use profiling tools (see below) to identify hot path
 4. **Fix**: Optimize the regressed code
@@ -282,16 +333,21 @@ For CI integration, consider:
 
 ```yaml
 # GitHub Actions example
-- name: Run benchmarks
-  run: cargo bench -p renderer-motion 2>&1 | tee benchmark-results.txt
+- name: Run motion benchmarks
+  run: cargo bench -p renderer-motion 2>&1 | tee benchmark-results-motion.txt
+
+- name: Run subtitle benchmarks
+  run: cargo bench -p renderer-subtitle 2>&1 | tee benchmark-results-subtitle.txt
 
 - name: Check for regressions
   run: |
     # Parse results and check for >5% regressions
-    if grep -q "change.*\+[5-9][0-9]\." benchmark-results.txt; then
-      echo "Benchmark regression detected!"
-      exit 1
-    fi
+    for f in benchmark-results-motion.txt benchmark-results-subtitle.txt; do
+      if grep -q "change.*\+[5-9][0-9]\." "$f"; then
+        echo "Benchmark regression detected in $f!"
+        exit 1
+      fi
+    done
 ```
 
 **Note:** CI benchmark results may vary due to shared infrastructure. Use percentage thresholds rather than absolute times.

@@ -156,13 +156,20 @@ class TimingCalculator:
         for track in track_copies:
             if track.kind == TRACK_KIND_VIDEO:
                 _assign_sequential_video_timing(
-                    track, shot_plans, frame_rate,
+                    track,
+                    shot_plans,
+                    frame_rate,
                 )
 
         # Compute scene duration from video tracks (used by narration)
-        scene_duration_ticks = _compute_scene_duration(
-            track_copies, frame_rate,
-        ).convert_rate(frame_rate).value
+        scene_duration_ticks = (
+            _compute_scene_duration(
+                track_copies,
+                frame_rate,
+            )
+            .convert_rate(frame_rate)
+            .value
+        )
 
         for track in track_copies:
             if track.kind == TRACK_KIND_CAPTION:
@@ -187,8 +194,7 @@ class TimingCalculator:
             )
         except Exception as exc:
             raise TimelineGeneratorInternalError(
-                f"Unexpected error creating Scene during timing "
-                f"calculation: {exc}",
+                f"Unexpected error creating Scene during timing calculation: {exc}",
                 stage=_STAGE,
             ) from exc
 
@@ -373,7 +379,9 @@ def _assign_sequential_video_timing(
             duration_ticks = 0
 
         seg.timeline_range = _make_range(
-            current_tick, duration_ticks, frame_rate,
+            current_tick,
+            duration_ticks,
+            frame_rate,
         )
         current_tick += duration_ticks
 
@@ -405,9 +413,10 @@ def _assign_narration_timing(
     for seg in track.segments:
         if isinstance(seg, NarrationClip):
             seg.timeline_range = _make_range(
-                0, scene_duration_ticks, frame_rate,
+                0,
+                scene_duration_ticks,
+                frame_rate,
             )
-
 
 
 # ===================================================================
@@ -436,10 +445,13 @@ def _assign_caption_timing(
             start_sec, end_sec = _extract_caption_timing(seg)
             start_ticks = _seconds_to_ticks(start_sec, frame_rate)
             duration_ticks = _seconds_to_ticks(
-                end_sec - start_sec, frame_rate,
+                end_sec - start_sec,
+                frame_rate,
             )
             seg.timeline_range = _make_range(
-                start_ticks, duration_ticks, frame_rate,
+                start_ticks,
+                duration_ticks,
+                frame_rate,
             )
 
 

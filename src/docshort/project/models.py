@@ -15,9 +15,7 @@ from typing import Any
 from packaging.version import parse as parse_version
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-UUID4_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
-)
+UUID4_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 SEMVER_RE = re.compile(r"^\d+\.\d+\.\d+$")
 
 
@@ -41,16 +39,12 @@ class AssetEntry(BaseModel):
     """A single asset registered in the project asset index."""
 
     size_bytes: int = Field(ge=0, description="File size in bytes")
-    sha256: str = Field(
-        min_length=64, max_length=64, description="SHA-256 hex digest of the file"
-    )
+    sha256: str = Field(min_length=64, max_length=64, description="SHA-256 hex digest of the file")
     source_uri: str | None = Field(
         default=None,
         description="URI of the original source (e.g. pexels://video/123)",
     )
-    imported_at: str | None = Field(
-        default=None, description="ISO 8601 UTC timestamp of import"
-    )
+    imported_at: str | None = Field(default=None, description="ISO 8601 UTC timestamp of import")
 
     @field_validator("sha256")
     @classmethod
@@ -71,13 +65,18 @@ class AssetEntry(BaseModel):
     def _source_uri_scheme_must_be_known(cls, v: str | None) -> str | None:
         if v is not None:
             allowed_schemes = {
-                "local://", "remote://", "pexels://", "unsplash://",
-                "package://", "provider://", "generated://", "plugin://",
+                "local://",
+                "remote://",
+                "pexels://",
+                "unsplash://",
+                "package://",
+                "provider://",
+                "generated://",
+                "plugin://",
             }
             if not any(v.startswith(scheme) for scheme in allowed_schemes):
                 raise ValueError(
-                    f"Unknown URI scheme in '{v}'. "
-                    f"Allowed: {', '.join(sorted(allowed_schemes))}"
+                    f"Unknown URI scheme in '{v}'. Allowed: {', '.join(sorted(allowed_schemes))}"
                 )
         return v
 
@@ -194,9 +193,7 @@ class ProjectMetadata(BaseModel):
     def _plugin_versions_must_be_semver(cls, v: dict[str, str]) -> dict[str, str]:
         for plugin_name, version_str in v.items():
             if not SEMVER_RE.match(version_str):
-                raise ValueError(
-                    f"Plugin '{plugin_name}' has invalid SemVer '{version_str}'"
-                )
+                raise ValueError(f"Plugin '{plugin_name}' has invalid SemVer '{version_str}'")
         return v
 
     @model_validator(mode="after")

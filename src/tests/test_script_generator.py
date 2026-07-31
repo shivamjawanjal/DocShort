@@ -239,15 +239,8 @@ class TestConstructorValidation:
         assert exc_info.value.path == "provider"
 
 
-class TestProtocolCompliance:
-    """Test that ScriptGenerator satisfies the ScriptGeneratorProvider protocol."""
-
-    def test_satisfies_script_generator_provider(self) -> None:
-        """ScriptGenerator satisfies the ScriptGeneratorProvider protocol."""
-        from docshort.script_generator.provider import ScriptGeneratorProvider
-
-        gen, _ = _make_generator()
-        assert isinstance(gen, ScriptGeneratorProvider)
+class TestGeneratorInterface:
+    """Test that ScriptGenerator has the expected interface."""
 
     def test_has_generate_method(self) -> None:
         """ScriptGenerator has a generate method."""

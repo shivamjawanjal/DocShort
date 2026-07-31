@@ -34,24 +34,64 @@ This document specifies every module in the DocShort system. Each entry includes
 
 **Public API:**
 ```
-docushort generate --topic <str> [--duration <int>] [--tone <str>] [--config <path>] [--output <path>] [--verbose]
-docushort validate --input <path>
-docushort cache [clean|status|clear]
-docushort version
+docshort init <name> [--path <dir>] [--json]
+docshort project info [--path <dir>] [--json]
+docshort asset import <uri> [--path <dir>] [--target <dir>] [--json]
+docshort asset list [--path <dir>] [--type <type>] [--status <status>] [--json]
+docshort asset info <id> [--path <dir>] [--json]
+docshort asset validate [<id>] [--path <dir>] [--json]
+docshort asset export <id> <dest> [--path <dir>] [--json]
+docshort asset remove <id> [--path <dir>] [--delete-file] [--json]
+docshort asset discover [--path <dir>] [--auto-register] [--json]
+docshort timeline info [--path <dir>] [--json]
+docshort timeline validate [--path <dir>] [--json]
+docshort timeline export [--path <dir>] [--json]
+docshort timeline stats [--path <dir>] [--json]
+docshort doctor [--path <dir>] [--strict] [--json]
+docshort generate --prompt <text> [--path <dir>] [--duration <sec>] [--style <style>] [--audience <aud>] [--tone <tone>] [--lang <code>] [--json]
+docshort version
 ```
+
+**Exit Codes:**
+- 0 — Success
+- 1 — Validation or configuration error
+- 2 — Workflow execution failure
+- 3 — Renderer error
+- 130 — Cancelled (SIGINT)
 
 **Internal API:**
 ```python
-class DocShortApp:
-    def generate(self, topic: str, duration: int, tone: str, config: Config) -> int
-    def validate(self, input_path: Path) -> int
-    def cache_status(self) -> dict
+# app.py — main entry point
+def main() -> int
+
+# commands/generate.py
+def cmd_generate(path: str | None, prompt: str, duration: float | None, ...) -> int
+
+# commands/asset.py
+def cmd_import(uri: str, path: str | None, target_dir: str | None, json_output: bool) -> int
+def cmd_list(path: str | None, asset_type: str | None, status: str | None, json_output: bool) -> int
+def cmd_info(asset_id: str, path: str | None, json_output: bool) -> int
+def cmd_validate(asset_id: str | None, path: str | None, json_output: bool) -> int
+def cmd_export(asset_id: str, destination: str, path: str | None, json_output: bool) -> int
+def cmd_remove(asset_id: str, path: str | None, delete_file: bool, json_output: bool) -> int
+def cmd_discover(path: str | None, auto_register: bool, json_output: bool) -> int
+
+# commands/project.py
+def cmd_init(name: str, path: str | None, json_output: bool) -> int
+def cmd_info(path: str | None, json_output: bool) -> int
+def cmd_doctor(path: str | None, strict: bool, json_output: bool) -> int
+
+# commands/timeline.py
+def cmd_info(path: str | None, json_output: bool) -> int
+def cmd_validate(path: str | None, json_output: bool) -> int
+def cmd_export(path: str | None, json_output: bool) -> int
+def cmd_stats(path: str | None, json_output: bool) -> int
 ```
 
 **Future Extensions:**
-- `docushort serve` for HTTP API mode
-- `docushort batch --csv <path>` for batch processing
-- `docushort web` for launching a local GUI
+- `docshort serve` for HTTP API mode
+- `docshort batch --csv <path>` for batch processing
+- `docshort web` for launching a local GUI
 
 ---
 
@@ -318,7 +358,7 @@ script_gen → scene_planner → narration_gen → asset_selection → timeline_
 **Responsibilities:**
 - Maintain conversation context across AI stages
 - Enforce tone/style parameters (educational, cinematic, archival)
-- Route to correct model (Grok API for MVP, local LLM in v0.4)
+- Route to correct model (OpenAI, Ollama, Gemini providers)
 - Handle API rate limits and retries
 - Provide prompt templates from `prompts/` directory
 
@@ -356,10 +396,10 @@ def _handle_rate_limit(self, response: Response) -> str
 **Language:** Python  
 **Layer:** Intelligence  
 
-**Purpose:** Generate a documentary-style script from a topic using the AI Director.
+**Purpose:** Generate a documentary-style script from a topic by calling an LLM provider (OpenAI, Ollama, Gemini).
 
 **Responsibilities:**
-- Call AI Director with script generation prompt
+- Select LLM provider based on environment configuration (OPENAI_API_KEY → OpenAI → Ollama → Gemini → error)
 - Parse LLM response into structured scene list
 - Each scene must have: narration text, duration estimate, visual hint
 - Validate script structure (minimum scenes, total duration within target)

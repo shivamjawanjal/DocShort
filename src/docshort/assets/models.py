@@ -114,12 +114,29 @@ class Asset:
 
     # ── Immutable field names (for validation) ────────────────────────
 
-    IMMUTABLE_FIELDS: frozenset[str] = frozenset({
-        "id", "type", "uri", "checksum", "mime_type", "size",
-        "created_at", "source_uri", "owner", "provider", "generator",
-        "content_hash",
-    })
+    IMMUTABLE_FIELDS: frozenset[str] = frozenset(
+        {
+            "id",
+            "type",
+            "uri",
+            "checksum",
+            "mime_type",
+            "size",
+            "created_at",
+            "source_uri",
+            "owner",
+            "provider",
+            "generator",
+            "content_hash",
+        }
+    )
 
-    MUTABLE_FIELDS: frozenset[str] = frozenset({
-        "status", "tags", "metadata", "references", "version",
-    })
+    MUTABLE_FIELDS: frozenset[str] = frozenset(
+        {
+            "status",
+            "tags",
+            "metadata",
+            "references",
+            "version",
+        }
+    )

@@ -157,13 +157,9 @@ class RationalTime:
         from docshort.timeline.exceptions import RationalTimeError
 
         if self.value < 0:
-            raise RationalTimeError(
-                f"RationalTime value must be >= 0, got {self.value}"
-            )
+            raise RationalTimeError(f"RationalTime value must be >= 0, got {self.value}")
         if self.rate <= 0:
-            raise RationalTimeError(
-                f"RationalTime rate must be > 0, got {self.rate}"
-            )
+            raise RationalTimeError(f"RationalTime rate must be > 0, got {self.rate}")
 
     # -- Arithmetic ---------------------------------------------------------
 
@@ -187,8 +183,7 @@ class RationalTime:
             return NotImplemented
         if self.rate != other.rate:
             raise RationalTimeError(
-                f"Cannot add RationalTime values with different rates: "
-                f"{self.rate} != {other.rate}"
+                f"Cannot add RationalTime values with different rates: {self.rate} != {other.rate}"
             )
         return RationalTime(value=self.value + other.value, rate=self.rate)
 
@@ -230,9 +225,7 @@ class RationalTime:
         from docshort.timeline.exceptions import RationalTimeError
 
         if not isinstance(other, RationalTime):
-            raise TypeError(
-                f"Cannot compare RationalTime with {type(other).__name__}"
-            )
+            raise TypeError(f"Cannot compare RationalTime with {type(other).__name__}")
         if self.rate != other.rate:
             raise RationalTimeError(
                 f"Cannot compare RationalTime values with different rates: "
@@ -310,9 +303,7 @@ class RationalTime:
         from docshort.timeline.exceptions import RationalTimeError
 
         if fps <= 0:
-            raise RationalTimeError(
-                f"Frames-per-second must be > 0, got {fps}"
-            )
+            raise RationalTimeError(f"Frames-per-second must be > 0, got {fps}")
         return self.convert_rate(fps).value
 
     def convert_rate(self, new_rate: int) -> RationalTime:
@@ -334,9 +325,7 @@ class RationalTime:
         from docshort.timeline.exceptions import RationalTimeError
 
         if new_rate <= 0:
-            raise RationalTimeError(
-                f"Target rate must be > 0, got {new_rate}"
-            )
+            raise RationalTimeError(f"Target rate must be > 0, got {new_rate}")
         new_value = self.value * new_rate // self.rate
         return RationalTime(value=new_value, rate=new_rate)
 
@@ -426,9 +415,7 @@ class TimeRange:
                 f"{self.start_time.rate} != {self.duration.rate}"
             )
         if self.duration.value < 0:
-            raise TimeRangeError(
-                f"TimeRange duration must be >= 0, got {self.duration.value}"
-            )
+            raise TimeRangeError(f"TimeRange duration must be >= 0, got {self.duration.value}")
 
     # -- Properties ---------------------------------------------------------
 
@@ -479,8 +466,7 @@ class TimeRange:
 
         if self.start_time.rate != time.rate:
             raise TimeRangeError(
-                f"Cannot check containment across rates: "
-                f"{self.start_time.rate} != {time.rate}"
+                f"Cannot check containment across rates: {self.start_time.rate} != {time.rate}"
             )
         return self.start_time <= time < self.end_time
 
@@ -560,9 +546,7 @@ class TimeRange:
             start = RationalTime.from_dict(data["start_time"])
             duration = RationalTime.from_dict(data["duration"])
         except (KeyError, TypeError) as exc:
-            raise TimeRangeError(
-                f"Cannot deserialize TimeRange from {data!r}: {exc}"
-            ) from exc
+            raise TimeRangeError(f"Cannot deserialize TimeRange from {data!r}: {exc}") from exc
         return cls(start_time=start, duration=duration)
 
     # -- String representation ----------------------------------------------
@@ -695,8 +679,7 @@ class Transition:
             )
         if self.direction not in ("in-out", "in", "out"):
             raise TransitionError(
-                f"Invalid direction: '{self.direction}'. "
-                f"Must be 'in-out', 'in', or 'out'."
+                f"Invalid direction: '{self.direction}'. Must be 'in-out', 'in', or 'out'."
             )
 
     def to_dict(self) -> dict[str, Any]:
@@ -726,9 +709,13 @@ class Transition:
             params = _opt_dict(data, "parameters")
             meta = _opt_dict(data, "metadata")
             return cls(
-            id=tid, transition_type=tt, duration=dur,
-            direction=direc, parameters=params, metadata=meta,
-        )
+                id=tid,
+                transition_type=tt,
+                duration=dur,
+                direction=direc,
+                parameters=params,
+                metadata=meta,
+            )
         except KeyError as exc:
             raise TransitionError(f"Missing required field: {exc}") from exc
 
@@ -779,8 +766,12 @@ class Effect:
         tr = _opt_tr(data, "timeline_range")
         meta = _opt_dict(data, "metadata")
         return cls(
-            id=tid, effect_type=et, enabled=enabled,
-            parameters=params, timeline_range=tr, metadata=meta,
+            id=tid,
+            effect_type=et,
+            enabled=enabled,
+            parameters=params,
+            timeline_range=tr,
+            metadata=meta,
         )
 
 
@@ -1604,8 +1595,7 @@ def _validate_segment_kind(segment: object, track_kind: str) -> None:
         if isinstance(segment, allowed_type):
             return
     raise TimelineTrackError(
-        f"Segment type '{_get_segment_type_name(segment)}' is not allowed "
-        f"on '{track_kind}' track",
+        f"Segment type '{_get_segment_type_name(segment)}' is not allowed on '{track_kind}' track",
         track_kind=track_kind,
         segment_type=_get_segment_type_name(segment),
     )
@@ -1673,8 +1663,7 @@ class Track:
 
         if self.kind not in TRACK_KINDS:
             raise TrackError(
-                f"Invalid track kind: '{self.kind}'. "
-                f"Must be one of: {', '.join(TRACK_KINDS)}"
+                f"Invalid track kind: '{self.kind}'. Must be one of: {', '.join(TRACK_KINDS)}"
             )
 
     def add_segment(self, segment: Any) -> None:
@@ -1783,9 +1772,7 @@ class Track:
 
     def _sort_segments(self) -> None:
         """Sort segments by ``timeline_range.start_time`` (temporal order)."""
-        self.segments.sort(
-            key=lambda s: _start_time_or_zero(s)
-        )
+        self.segments.sort(key=lambda s: _start_time_or_zero(s))
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to dictionary (alphabetically sorted keys)."""

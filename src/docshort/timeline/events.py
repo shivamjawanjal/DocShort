@@ -59,25 +59,27 @@ SEGMENT_REPLACED = "segment.replaced"
 # All event types (frozenset for validation / iteration)
 # ---------------------------------------------------------------------------
 
-ALL_EVENT_TYPES: frozenset[str] = frozenset({
-    TIMELINE_CREATED,
-    TIMELINE_LOADED,
-    TIMELINE_SAVED,
-    TIMELINE_VALIDATED,
-    SCENE_ADDED,
-    SCENE_REMOVED,
-    SCENE_MOVED,
-    SCENE_DUPLICATED,
-    TRACK_CREATED,
-    TRACK_REMOVED,
-    TRACK_REORDERED,
-    SEGMENT_INSERTED,
-    SEGMENT_REMOVED,
-    SEGMENT_MOVED,
-    SEGMENT_TRIMMED,
-    SEGMENT_SPLIT,
-    SEGMENT_REPLACED,
-})
+ALL_EVENT_TYPES: frozenset[str] = frozenset(
+    {
+        TIMELINE_CREATED,
+        TIMELINE_LOADED,
+        TIMELINE_SAVED,
+        TIMELINE_VALIDATED,
+        SCENE_ADDED,
+        SCENE_REMOVED,
+        SCENE_MOVED,
+        SCENE_DUPLICATED,
+        TRACK_CREATED,
+        TRACK_REMOVED,
+        TRACK_REORDERED,
+        SEGMENT_INSERTED,
+        SEGMENT_REMOVED,
+        SEGMENT_MOVED,
+        SEGMENT_TRIMMED,
+        SEGMENT_SPLIT,
+        SEGMENT_REPLACED,
+    }
+)
 
 
 # ---------------------------------------------------------------------------
@@ -171,9 +173,7 @@ class TimelineEventBus:
         If the listener is not found, this operation is a no-op.
 
         """
-        self._listeners = [
-            (lid, cb) for lid, cb in self._listeners if lid != listener_id
-        ]
+        self._listeners = [(lid, cb) for lid, cb in self._listeners if lid != listener_id]
 
     def clear_listeners(self) -> None:
         """Remove all registered listeners."""

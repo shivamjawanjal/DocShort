@@ -158,6 +158,7 @@ class AssetManager:
         owner: str | None = None,
         provider: str | None = None,
         generator: str | None = None,
+        asset_id: str | None = None,
     ) -> Asset:
         """Register an existing file on disk into the project asset index.
 
@@ -172,6 +173,10 @@ class AssetManager:
             owner: Ownership type (auto-determined if ``None``).
             provider: Provider name (e.g. ``"pexels"``).
             generator: AI generator ID (e.g. ``"stable-diffusion-v2"``).
+            asset_id: Optional explicit asset id.  Used when the asset
+                must be referenceable by a known id (e.g. narration
+                wavs whose deterministic ids are baked into the
+                timeline before registration).  Defaults to UUID4.
 
         Returns:
             The newly registered ``Asset``.
@@ -240,13 +245,17 @@ class AssetManager:
         validate_source_uri(source_uri)
 
         # Generate asset ID and compute relative path
-        asset_id = str(uuid.uuid4())
+        if asset_id is None:
+            asset_id = str(uuid.uuid4())
         relative = str(abs_path.relative_to(self._context.project_root)).replace("\\", "/")
 
         # Determine owner
         resolved_scheme = validate_uri_scheme(uri)
         determined_owner = owner or _resolve_owner_type(
-            resolved_scheme, provider, generator, source_uri,
+            resolved_scheme,
+            provider,
+            generator,
+            source_uri,
         )
 
         # Build URI for the asset record
@@ -531,8 +540,7 @@ class AssetManager:
             report.checksum_valid = False
             report.valid = False
             report.errors.append(
-                f"Checksum mismatch: expected {asset.checksum[:16]}..., "
-                f"got {actual[:16]}..."
+                f"Checksum mismatch: expected {asset.checksum[:16]}..., got {actual[:16]}..."
             )
 
         return report
@@ -825,9 +833,7 @@ class AssetManager:
             List of newly discovered/registered ``Asset`` records.
 
         """
-        registered_paths = {
-            _uri_to_relative(a.uri) for a in self._registry.list_all()
-        }
+        registered_paths = {_uri_to_relative(a.uri) for a in self._registry.list_all()}
 
         unregistered = discover_unregistered_files(
             self._context.project_root,
@@ -839,9 +845,9 @@ class AssetManager:
         for file_path in unregistered:
             if auto_register:
                 try:
-                    relative = str(
-                        file_path.relative_to(self._context.project_root)
-                    ).replace("\\", "/")
+                    relative = str(file_path.relative_to(self._context.project_root)).replace(
+                        "\\", "/"
+                    )
                     asset = self.register_asset(f"local://{relative}")
                     discovered.append(asset)
                 except AssetError as exc:
@@ -1007,7 +1013,7 @@ def _uri_to_relative(uri: str) -> str:
 
     """
     if uri.startswith("local://"):
-        return uri[len("local://"):].lstrip("/")
+        return uri[len("local://") :].lstrip("/")
     return uri
 
 

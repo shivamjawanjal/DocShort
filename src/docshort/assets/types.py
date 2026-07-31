@@ -118,14 +118,24 @@ EXTENSION_TO_TYPE: dict[str, AssetType] = {
 TYPE_TO_MIME: dict[AssetType, frozenset[str]] = {
     AssetType.IMAGE: frozenset({"image/jpeg", "image/png", "image/webp"}),
     AssetType.VIDEO: frozenset({"video/mp4", "video/quicktime", "video/webm"}),
-    AssetType.AUDIO: frozenset({
-        "audio/wav", "audio/mpeg", "audio/aac", "audio/flac", "audio/ogg",
-    }),
+    AssetType.AUDIO: frozenset(
+        {
+            "audio/wav",
+            "audio/mpeg",
+            "audio/aac",
+            "audio/flac",
+            "audio/ogg",
+        }
+    ),
     AssetType.NARRATION: frozenset({"audio/wav", "audio/mpeg"}),
     AssetType.MUSIC: frozenset({"audio/wav", "audio/mpeg", "audio/flac"}),
-    AssetType.SUBTITLE: frozenset({
-        "application/x-subrip", "text/vtt", "text/x-ssa",
-    }),
+    AssetType.SUBTITLE: frozenset(
+        {
+            "application/x-subrip",
+            "text/vtt",
+            "text/x-ssa",
+        }
+    ),
     AssetType.THUMBNAIL: frozenset({"image/jpeg", "image/png"}),
     AssetType.EFFECT: frozenset({"application/json"}),
     AssetType.FONT: frozenset({"font/ttf", "font/otf", "font/woff2"}),
@@ -145,14 +155,16 @@ for _at, _mimes in TYPE_TO_MIME.items():
 # ── URI Scheme Constants ──────────────────────────────────────────────────
 
 # Public schemes (exposed in AITL documents)
-PUBLIC_URI_SCHEMES: frozenset[str] = frozenset({
-    "local://",
-    "remote://",
-    "provider://",
-    "package://",
-    "generated://",
-    "plugin://",
-})
+PUBLIC_URI_SCHEMES: frozenset[str] = frozenset(
+    {
+        "local://",
+        "remote://",
+        "provider://",
+        "package://",
+        "generated://",
+        "plugin://",
+    }
+)
 
 # Internal-only scheme (never exposed in AITL)
 INTERNAL_URI_SCHEMES: frozenset[str] = frozenset({"cache://"})
@@ -161,17 +173,27 @@ INTERNAL_URI_SCHEMES: frozenset[str] = frozenset({"cache://"})
 ALL_URI_SCHEMES: frozenset[str] = PUBLIC_URI_SCHEMES | INTERNAL_URI_SCHEMES
 
 # All source_uri schemes allowed in AssetEntry provenance (no cache://)
-ALLOWED_SOURCE_URI_SCHEMES: frozenset[str] = PUBLIC_URI_SCHEMES | frozenset({
-    "pexels://",
-    "unsplash://",
-})
+ALLOWED_SOURCE_URI_SCHEMES: frozenset[str] = PUBLIC_URI_SCHEMES | frozenset(
+    {
+        "pexels://",
+        "unsplash://",
+    }
+)
 
 # ── Security Constants ────────────────────────────────────────────────────
 
 # Executable file extensions that must be blocked
-BLOCKED_EXTENSIONS: frozenset[str] = frozenset({
-    ".exe", ".bat", ".sh", ".com", ".cmd", ".ps1", ".jar",
-})
+BLOCKED_EXTENSIONS: frozenset[str] = frozenset(
+    {
+        ".exe",
+        ".bat",
+        ".sh",
+        ".com",
+        ".cmd",
+        ".ps1",
+        ".jar",
+    }
+)
 
 # Maximum file name length (bytes)
 MAX_FILENAME_LENGTH: int = 255

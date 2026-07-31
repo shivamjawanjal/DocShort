@@ -139,10 +139,7 @@ class WordTiming:
     def __post_init__(self) -> None:
         """Validate construction parameters."""
         if self.start_seconds < 0:
-            msg = (
-                f"WordTiming.start_seconds must be >= 0, "
-                f"got {self.start_seconds}."
-            )
+            msg = f"WordTiming.start_seconds must be >= 0, got {self.start_seconds}."
             raise ValueError(msg)
         if self.end_seconds <= self.start_seconds:
             msg = (
@@ -187,10 +184,7 @@ class TransitionPlan:
             )
             raise ValueError(msg)
         if self.duration_seconds < 0:
-            msg = (
-                f"TransitionPlan.duration_seconds must be >= 0, "
-                f"got {self.duration_seconds}."
-            )
+            msg = f"TransitionPlan.duration_seconds must be >= 0, got {self.duration_seconds}."
             raise ValueError(msg)
         if self.direction not in ("in-out", "in", "out"):
             msg = (
@@ -234,10 +228,7 @@ class NarrationPlan:
         if not self.text:
             raise ValueError("NarrationPlan.text must be a non-empty string.")
         if self.volume < 0.0 or self.volume > 2.0:
-            msg = (
-                f"NarrationPlan.volume must be >= 0.0 and <= 2.0, "
-                f"got {self.volume}."
-            )
+            msg = f"NarrationPlan.volume must be >= 0.0 and <= 2.0, got {self.volume}."
             raise ValueError(msg)
 
 
@@ -285,10 +276,7 @@ class SubtitlePlan:
         if not self.text:
             raise ValueError("SubtitlePlan.text must be a non-empty string.")
         if self.start_seconds < 0:
-            msg = (
-                f"SubtitlePlan.start_seconds must be >= 0, "
-                f"got {self.start_seconds}."
-            )
+            msg = f"SubtitlePlan.start_seconds must be >= 0, got {self.start_seconds}."
             raise ValueError(msg)
         if self.end_seconds <= self.start_seconds:
             msg = (
@@ -345,10 +333,7 @@ class ShotPlan:
         if not self.id:
             raise ValueError("ShotPlan.id must be a non-empty string.")
         if self.duration_seconds <= 0:
-            msg = (
-                f"ShotPlan.duration_seconds must be > 0, "
-                f"got {self.duration_seconds}."
-            )
+            msg = f"ShotPlan.duration_seconds must be > 0, got {self.duration_seconds}."
             raise ValueError(msg)
 
 
@@ -476,16 +461,10 @@ class ProjectPlan:
             )
             raise ValueError(msg)
         if self.resolution_width <= 0:
-            msg = (
-                f"ProjectPlan.resolution_width must be > 0, "
-                f"got {self.resolution_width}."
-            )
+            msg = f"ProjectPlan.resolution_width must be > 0, got {self.resolution_width}."
             raise ValueError(msg)
         if self.resolution_height <= 0:
-            msg = (
-                f"ProjectPlan.resolution_height must be > 0, "
-                f"got {self.resolution_height}."
-            )
+            msg = f"ProjectPlan.resolution_height must be > 0, got {self.resolution_height}."
             raise ValueError(msg)
         if self.default_transition not in VALID_TRANSITION_TYPES:
             msg = (

@@ -57,8 +57,7 @@ def compute_cache_key(
 
     if len(input_str) > _MAX_INPUT_LENGTH:
         raise CacheKeyError(
-            f"Cache key input exceeds maximum length "
-            f"({_MAX_INPUT_LENGTH} bytes).",
+            f"Cache key input exceeds maximum length ({_MAX_INPUT_LENGTH} bytes).",
             key=input_str[:64],
         )
 

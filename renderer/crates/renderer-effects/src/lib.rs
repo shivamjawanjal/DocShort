@@ -44,6 +44,7 @@
 //! assert_eq!(result.len(), pixels.len());
 //! ```
 
+pub mod aitl;
 pub mod blur;
 pub mod border;
 pub mod color;
@@ -61,6 +62,7 @@ pub mod validator;
 pub mod tests;
 
 // Re-export key types at crate root for convenience.
+pub use aitl::from_aitl;
 pub use context::EffectContext;
 pub use effect::{Effect, EffectParams, EffectType};
 pub use error::EffectError;

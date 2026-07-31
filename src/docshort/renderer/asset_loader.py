@@ -61,7 +61,7 @@ from docshort.renderer.asset_validator import (
 
 _PIL_AVAILABLE: bool = False
 try:
-    from PIL import Image as _PILImage  # type: ignore[import-untyped]
+    from PIL import Image as _PILImage
 
     _PIL_AVAILABLE = True
 except ImportError:  # pragma: no cover
@@ -69,7 +69,7 @@ except ImportError:  # pragma: no cover
 
 _OPENCV_AVAILABLE: bool = False
 try:
-    import cv2  # type: ignore[import-untyped]
+    import cv2
 
     _OPENCV_AVAILABLE = True
 except ImportError:  # pragma: no cover

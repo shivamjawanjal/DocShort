@@ -171,8 +171,7 @@ class TrackAllocator:
             )
         except Exception as exc:
             raise TimelineGeneratorInternalError(
-                f"Unexpected error creating Scene during track allocation: "
-                f"{exc}",
+                f"Unexpected error creating Scene during track allocation: {exc}",
                 stage=_STAGE,
             ) from exc
 
@@ -227,10 +226,7 @@ def _determine_required_kinds(scene_plan: ScenePlan) -> frozenset[str]:
 
 def _has_effects(scene_plan: ScenePlan) -> bool:
     """Return ``True`` if any ``ShotPlan`` has effects or camera motion."""
-    return any(
-        shot.effects or shot.camera_motion_preset
-        for shot in scene_plan.shot_plans
-    )
+    return any(shot.effects or shot.camera_motion_preset for shot in scene_plan.shot_plans)
 
 
 def _compute_effects_track_count(scene_plan: ScenePlan) -> int:

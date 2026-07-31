@@ -156,18 +156,14 @@ def _validate_inputs(scene: Any, scene_plan: Any) -> None:
             path="scene_plan",
         )
     if not isinstance(scene, Scene):
-        msg = (
-            f"Expected Scene, got {type(scene).__name__}."
-        )
+        msg = f"Expected Scene, got {type(scene).__name__}."
         raise TimelineGeneratorPlanningError(
             message=msg,
             stage=_STAGE,
             path="scene",
         )
     if not isinstance(scene_plan, ScenePlan):
-        msg = (
-            f"Expected ScenePlan, got {type(scene_plan).__name__}."
-        )
+        msg = f"Expected ScenePlan, got {type(scene_plan).__name__}."
         raise TimelineGeneratorPlanningError(
             message=msg,
             stage=_STAGE,
@@ -245,9 +241,7 @@ def _create_transition(
         )
 
         # Deep-copy parameters to avoid shared mutable state.
-        params: dict[str, Any] | None = (
-            copy.deepcopy(plan.parameters) if plan.parameters else None
-        )
+        params: dict[str, Any] | None = copy.deepcopy(plan.parameters) if plan.parameters else None
 
         return Transition(
             id=generate_id(),
@@ -260,9 +254,7 @@ def _create_transition(
     except TimelineGeneratorPlanningError:
         raise
     except Exception as exc:
-        msg = (
-            f"Failed to create transition from TransitionPlan: {exc}"
-        )
+        msg = f"Failed to create transition from TransitionPlan: {exc}"
         raise TimelineGeneratorPlanningError(
             message=msg,
             stage=_STAGE,

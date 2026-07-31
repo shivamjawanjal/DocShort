@@ -28,13 +28,13 @@ Pre-release versions use `-alpha.N`, `-beta.N`, `-rc.N`.
    - `pyproject.toml`
    - `renderer/Cargo.toml`
    - `CURRENT_STATE.md`
-5. **Run** full test suite (Python + Rust + C++).
+5. **Run** full test suite (Python + Rust).
 6. **Run** golden-file render tests. Compare checksums.
 7. **Tag** commit: `git tag -a v<version> -m "v<version>"`
 8. **Merge** release branch into `master`.
 9. **Build** release artifacts:
    - Python wheel: `pip wheel .`
    - Rust binary: `cargo build --release`
-   - C++ shared libraries: `cmake --build build --config Release`
+   - FFmpeg binary required on system PATH (not bundled)
 10. **Push** tag and artifacts to GitHub.
 11. **Create** GitHub Release with auto-generated notes.

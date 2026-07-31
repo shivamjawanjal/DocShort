@@ -3,7 +3,7 @@
 Provides the ``AssetManager`` class for the complete lifecycle of every
 media asset used by the platform: registration, discovery, lookup,
 import, export, validation, checksum verification, duplicate detection,
-provenance tracking, and URI resolution.
+provenance tracking, URI resolution, and multi-provider search.
 
 The architecture is local-first, follows SOLID principles, and maintains
 strict separation of concerns: the Asset Manager manages assets; it does
@@ -34,6 +34,15 @@ from docshort.assets.resolver import (
     RemoteResolver,
     ResolverRegistry,
     create_default_registry,
+)
+from docshort.assets.search import (
+    AssetProviderProtocol,
+    AssetSearchError,
+    AssetSearchResult,
+    AssetSearchService,
+    RankingConfig,
+    RankingEngine,
+    SearchQuery,
 )
 from docshort.assets.types import (
     ALL_URI_SCHEMES,
@@ -78,8 +87,12 @@ __all__ = [
     "AssetManager",
     "AssetNotFoundError",
     "AssetPermissionError",
+    "AssetProviderProtocol",
     "AssetRegistry",
     "AssetResolutionError",
+    "AssetSearchError",
+    "AssetSearchResult",
+    "AssetSearchService",
     "AssetSecurityError",
     "AssetSizeError",
     "AssetStateError",
@@ -91,8 +104,11 @@ __all__ = [
     "AssetValidationReport",
     "LocalResolver",
     "OwnerType",
+    "RankingConfig",
+    "RankingEngine",
     "RemoteResolver",
     "ResolverRegistry",
+    "SearchQuery",
     "classify_file",
     "compute_content_hash",
     "compute_sha256",

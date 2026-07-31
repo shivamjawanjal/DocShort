@@ -1,0 +1,12 @@
+[plugin]
+id = "pixabay-provider"
+name = "Pixabay Asset Provider"
+version = "1.0.0"
+author = "DocShort Team"
+description = "Discovers image and video assets via the Pixabay REST API"
+entry_point = "docshort.assets.sources.pixabay:PixabayProvider"
+api_version = ">=1.0.0"
+
+capabilities = ["asset_loader"]
+
+tags = ["pixabay", "stock", "assets", "images", "videos"]

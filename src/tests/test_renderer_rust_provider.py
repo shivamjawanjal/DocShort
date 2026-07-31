@@ -1419,7 +1419,7 @@ class TestIPCRequestBuilding:
         assert ipc_request.options is not None
         assert ipc_request.options.threads == 4
         assert ipc_request.options.fps is None
-        assert ipc_request.options.resolution_width is None
+        assert ipc_request.options.resolution is None
 
 
 # ===========================================================================

@@ -36,6 +36,7 @@ use crate::EffectsEngine;
 /// All source modules that ship production code.
 const ALL_MODULES: &[(&str, &str)] = &[
     ("lib.rs", include_str!("../lib.rs")),
+    ("aitl.rs", include_str!("../aitl.rs")),
     ("blur.rs", include_str!("../blur.rs")),
     ("border.rs", include_str!("../border.rs")),
     ("color.rs", include_str!("../color.rs")),

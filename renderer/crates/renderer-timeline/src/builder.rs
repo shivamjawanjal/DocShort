@@ -318,16 +318,20 @@ impl TimelineBuilder {
 
         let asset_ref = source_segment.clip.as_ref().map(|c| c.asset_ref.clone());
 
-        // Determine interpolation from camera motion easing
-        let interpolation = source_segment
+        // Preserve camera motion data for render-time evaluation
+        let camera_motion = source_segment
             .clip
             .as_ref()
-            .and_then(|c| c.camera_motion.as_ref())
+            .and_then(|c| c.camera_motion.clone());
+
+        // Determine interpolation from camera motion easing
+        let interpolation = camera_motion
+            .as_ref()
             .and_then(|cm| cm.easing.as_deref())
             .and_then(|e| e.parse::<InterpolationMode>().ok())
             .unwrap_or(InterpolationMode::Linear);
 
-        TimelineSegment::new(
+        let mut segment = TimelineSegment::new(
             segment_id.into(),
             track_id.into(),
             scene_id.into(),
@@ -337,10 +341,17 @@ impl TimelineBuilder {
             z_order,
             interpolation,
             asset_ref,
+            camera_motion,
             0,
             0,
         )
-        .map_err(TimelineError::Construction)
+        .map_err(TimelineError::Construction)?;
+
+        // Preserve effects for render-time processing
+        segment.effects = source_segment.effects.clone();
+        // Preserve caption for render-time processing
+        segment.caption = source_segment.caption.clone();
+        Ok(segment)
     }
 
     /// Compute the total number of output frames.

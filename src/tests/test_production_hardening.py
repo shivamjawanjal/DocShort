@@ -63,6 +63,7 @@ from docshort.renderer.ipc.messages import (
     IpcProgress,
     IpcRequest,
     IpcRequestOptions,
+    IpcResolution,
     IpcSuccessResult,
 )
 from docshort.renderer.ipc.parser import IpcStdoutParser, parse_progress_line
@@ -654,7 +655,7 @@ class TestDeterminismIpcMessages:
         req = IpcRequest(
             input_path="/tmp/in.aitl",
             output_path="/tmp/out.mp4",
-            options=IpcRequestOptions(fps=24, resolution_width=1920, resolution_height=1080),
+            options=IpcRequestOptions(fps=24, resolution=IpcResolution(width=1920, height=1080)),
         )
         results = [serialize_request(req) for _ in range(100)]
         assert len(set(results)) == 1, "IPC request serialization not deterministic"
@@ -763,7 +764,7 @@ class TestDeterminismSerializationRoundTrip:
         req = IpcRequest(
             input_path="/tmp/in.aitl",
             output_path="/tmp/out.mp4",
-            options=IpcRequestOptions(fps=24, resolution_width=1920),
+            options=IpcRequestOptions(fps=24, resolution=IpcResolution(width=1920, height=1080)),
         )
         for _ in range(100):
             d = req.to_dict()
@@ -1106,8 +1107,7 @@ class TestPerformanceIpcSerialization:
             output_path="/tmp/long/path/to/output.mp4",
             options=IpcRequestOptions(
                 fps=24,
-                resolution_width=1920,
-                resolution_height=1080,
+                resolution=IpcResolution(width=1920, height=1080),
                 video_codec="h264",
                 audio_codec="aac",
                 quality="high",
@@ -2257,7 +2257,7 @@ class TestBenchmarkReports:
         req = IpcRequest(
             input_path="/tmp/input.aitl",
             output_path="/tmp/output.mp4",
-            options=IpcRequestOptions(fps=24, resolution_width=1920, resolution_height=1080),
+            options=IpcRequestOptions(fps=24, resolution=IpcResolution(width=1920, height=1080)),
         )
         iterations = 10000
         start = time.perf_counter()
@@ -2526,8 +2526,7 @@ class TestIpcSerializationDeep:
         """Nested options dicts are serialized correctly."""
         opts = IpcRequestOptions(
             fps=30,
-            resolution_width=1920,
-            resolution_height=1080,
+            resolution=IpcResolution(width=1920, height=1080),
             video_codec="h264",
         )
         req = IpcRequest(
@@ -2537,7 +2536,7 @@ class TestIpcSerializationDeep:
         )
         data = json.loads(serialize_request(req))
         assert data["options"]["fps"] == 30
-        assert data["options"]["resolution_width"] == 1920
+        assert data["options"]["resolution"] == {"width": 1920, "height": 1080}
 
     def test_request_end_with_newline(self) -> None:
         """Serialized request always ends with a newline."""
@@ -3507,18 +3506,16 @@ class TestIpcMessagesDeep:
 
     def test_ipc_request_options_to_dict(self) -> None:
         """IpcRequestOptions.to_dict returns correct keys."""
-        opts = IpcRequestOptions(fps=30, resolution_width=1920, resolution_height=1080)
+        opts = IpcRequestOptions(fps=30, resolution=IpcResolution(width=1920, height=1080))
         d = opts.to_dict()
         assert d["fps"] == 30
-        assert d["resolution_width"] == 1920
-        assert d["resolution_height"] == 1080
+        assert d["resolution"] == {"width": 1920, "height": 1080}
 
     def test_ipc_request_options_defaults(self) -> None:
         """IpcRequestOptions defaults are all None."""
         opts = IpcRequestOptions()
         assert opts.fps is None
-        assert opts.resolution_width is None
-        assert opts.resolution_height is None
+        assert opts.resolution is None
 
     def test_ipc_success_result_fields(self) -> None:
         """IpcSuccessResult has correct fields."""

@@ -10,6 +10,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use renderer_core::project::{CameraMotion, Caption, Effect};
+
 use crate::interpolation::InterpolationMode;
 
 /// A segment expressed in integer frame coordinates.
@@ -21,7 +23,7 @@ use crate::interpolation::InterpolationMode;
 ///
 /// - `start_frame < end_frame` (non-zero duration).
 /// - `duration_frames == end_frame - start_frame`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TimelineSegment {
     /// Unique segment identifier (derived from source segment position).
     pub segment_id: String,
@@ -58,6 +60,17 @@ pub struct TimelineSegment {
 
     /// Asset reference (if this segment references an asset).
     pub asset_ref: Option<String>,
+
+    /// Camera motion configuration (Ken Burns, pan, zoom).
+    pub camera_motion: Option<CameraMotion>,
+
+    /// Effects from the AITL segment, applied at render time.
+    #[serde(default)]
+    pub effects: Vec<Effect>,
+
+    /// Caption text (for caption track segments), rendered at render time.
+    #[serde(default)]
+    pub caption: Option<Caption>,
 }
 
 impl TimelineSegment {
@@ -77,6 +90,7 @@ impl TimelineSegment {
         z_order: u32,
         interpolation: InterpolationMode,
         asset_ref: Option<String>,
+        camera_motion: Option<CameraMotion>,
         transition_in_frames: u64,
         transition_out_frames: u64,
     ) -> Result<Self, String> {
@@ -101,6 +115,9 @@ impl TimelineSegment {
             z_order,
             interpolation,
             asset_ref,
+            camera_motion,
+            effects: Vec::new(),
+            caption: None,
         })
     }
 
@@ -152,6 +169,7 @@ mod tests {
             0,
             InterpolationMode::Linear,
             Some("asset-1".into()),
+            None,
             0,
             0,
         )
@@ -168,6 +186,7 @@ mod tests {
             end,
             0,
             InterpolationMode::Linear,
+            None,
             None,
             0,
             0,
@@ -203,6 +222,7 @@ mod tests {
             5,
             InterpolationMode::Linear,
             None,
+            None,
             0,
             0,
         )
@@ -221,6 +241,7 @@ mod tests {
             100,
             0,
             InterpolationMode::EaseIn,
+            None,
             None,
             10,
             5,
@@ -243,6 +264,7 @@ mod tests {
             0,
             InterpolationMode::Linear,
             None,
+            None,
             0,
             0,
         );
@@ -261,6 +283,7 @@ mod tests {
             0,
             InterpolationMode::Linear,
             None,
+            None,
             0,
             0,
         );
@@ -278,6 +301,7 @@ mod tests {
             50,
             0,
             InterpolationMode::Linear,
+            None,
             None,
             0,
             0,
@@ -479,6 +503,7 @@ mod tests {
             10,
             0,
             InterpolationMode::Linear,
+            None,
             None,
             0,
             0,

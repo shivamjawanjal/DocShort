@@ -61,6 +61,7 @@ _SEGMENT_TYPES_WITH_ASSET_ID: set[str] = {
 
 # Validation mode
 
+
 class ValidationMode(str, enum.Enum):  # noqa: UP042 (StrEnum requires Python 3.11)
     """Validation strictness level.
 
@@ -138,11 +139,7 @@ class ValidationReport:
             rule=rule,
         )
         for existing in self.errors:
-            if (
-                existing.path == path
-                and existing.message == message
-                and existing.rule == rule
-            ):
+            if existing.path == path and existing.message == message and existing.rule == rule:
                 return
         self.errors.append(err)
         self.valid = False
@@ -161,15 +158,13 @@ class ValidationReport:
             rule=rule,
         )
         for existing in self.warnings:
-            if (
-                existing.path == path
-                and existing.message == message
-                and existing.rule == rule
-            ):
+            if existing.path == path and existing.message == message and existing.rule == rule:
                 return
         self.warnings.append(warn)
 
+
 # Mode-gate helper
+
 
 def _check(mode: ValidationMode, required_mode: ValidationMode) -> bool:
     """Return `True` if *mode* is >= *required_mode* in strictness.
@@ -240,6 +235,7 @@ def _validate_time_range(
             path=path,
             rule="TV-014",
         )
+
 
 # Segment validation
 
@@ -362,6 +358,7 @@ def _validate_segment_internal(
                 rule="TV-016",
             )
 
+
 # Track validation
 
 
@@ -401,8 +398,7 @@ def _validate_track_internal(
     # TV-006: Track kind must be valid (Structural)
     if _check(mode, ValidationMode.STRUCTURAL) and track.kind not in TRACK_KINDS:
         report._add_error(
-            f"Invalid track kind '{track.kind}'. "
-            f"Must be one of: {', '.join(TRACK_KINDS)}",
+            f"Invalid track kind '{track.kind}'. Must be one of: {', '.join(TRACK_KINDS)}",
             path=f"{path}/kind",
             rule="TV-006",
         )
@@ -462,9 +458,7 @@ def _validate_track_internal(
         sorted_segs = sorted(
             non_gap_segments,
             key=lambda x: (
-                x[1].timeline_range.start_time.value
-                if x[1].timeline_range is not None
-                else 0
+                x[1].timeline_range.start_time.value if x[1].timeline_range is not None else 0
             ),
         )
         for i in range(len(sorted_segs) - 1):
@@ -478,12 +472,12 @@ def _validate_track_internal(
                 a_id = getattr(a_seg, "id", "?")
                 b_id = getattr(b_seg, "id", "?")
                 report._add_error(
-                    f"Overlap detected between segment '{a_id}' "
-                    f"and segment '{b_id}' on track",
+                    f"Overlap detected between segment '{a_id}' and segment '{b_id}' on track",
                     path=path,
                     rule="TV-009",
                 )
                 break  # Report first overlap only
+
 
 # Scene validation
 
@@ -550,25 +544,25 @@ def _validate_scene_internal(
     # TV-013: Validate start_time if present (Fast)
     if scene.start_time is not None:
         if isinstance(scene.start_time, RationalTime):
-            _validate_rational_time(
-                scene.start_time, f"{path}/start_time", report, mode
-            )
+            _validate_rational_time(scene.start_time, f"{path}/start_time", report, mode)
         elif _check(mode, ValidationMode.FAST):
             report._add_error(
-                f"Scene start_time has invalid type: "
-                f"{type(scene.start_time).__name__}",
+                f"Scene start_time has invalid type: {type(scene.start_time).__name__}",
                 path=f"{path}/start_time",
                 rule="TV-013",
             )
 
     # TV-005: start_time matches computed sequential order (Structural, Warning)
     if (
-        _check(mode, ValidationMode.STRUCTURAL)
-        and scene.start_time is not None
-        and computed_start_time is not None
-    ) and isinstance(scene.start_time, RationalTime) and isinstance(
-        computed_start_time, RationalTime
-    ) and scene.start_time != computed_start_time:
+        (
+            _check(mode, ValidationMode.STRUCTURAL)
+            and scene.start_time is not None
+            and computed_start_time is not None
+        )
+        and isinstance(scene.start_time, RationalTime)
+        and isinstance(computed_start_time, RationalTime)
+        and scene.start_time != computed_start_time
+    ):
         report._add_warning(
             f"Scene start_time {scene.start_time} does not match "
             f"computed sequential order {computed_start_time}",
@@ -637,6 +631,7 @@ def _validate_segments_within_duration(
                     rule="TV-010",
                 )
 
+
 # Timeline validation
 
 
@@ -681,8 +676,7 @@ def validate_timeline(
         ver = getattr(timeline, "timeline_version", None)
         if not ver or not isinstance(ver, str) or not _SEMVER_RE.match(ver):
             report._add_error(
-                f"Invalid timeline_version: '{ver}'. "
-                f"Must be a valid SemVer string (X.Y.Z)",
+                f"Invalid timeline_version: '{ver}'. Must be a valid SemVer string (X.Y.Z)",
                 path="timeline_version",
                 rule="TV-015",
             )

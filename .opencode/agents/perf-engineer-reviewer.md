@@ -86,14 +86,14 @@ Review:
 
 ---
 
-## Rust & C++
+## Rust & FFmpeg Subprocess
 
 Review:
 
-- FFI overhead
-- Buffer copies
-- Ownership boundaries
+- Subprocess spawning overhead
+- Buffer copies across pipes
 - Zero-copy opportunities
+- FFmpeg filter graph efficiency
 
 ---
 

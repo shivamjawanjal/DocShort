@@ -83,9 +83,11 @@ AITL_SCHEMA_RATIONAL_TIME = "RationalTime.1"
 AITL_SCHEMA_TIME_RANGE = "TimeRange.1"
 
 # The set of all recognized schema versions for the timeline layer.
-ALLOWED_TIMELINE_SCHEMAS: frozenset[str] = frozenset({
-    "Timeline.1",
-})
+ALLOWED_TIMELINE_SCHEMAS: frozenset[str] = frozenset(
+    {
+        "Timeline.1",
+    }
+)
 
 # Default timeline schema version expected by deserialization.
 DEFAULT_EXPECTED_TIMELINE_SCHEMA = "Timeline.1"
@@ -143,8 +145,7 @@ def check_schema_version(
 
     if found not in allowed:
         raise TimelineSchemaError(
-            f"Unsupported schema version '{found}'. "
-            f"Expected one of: {', '.join(sorted(allowed))}",
+            f"Unsupported schema version '{found}'. Expected one of: {', '.join(sorted(allowed))}",
             found_version=found,
             expected_version=", ".join(sorted(allowed)),
         )

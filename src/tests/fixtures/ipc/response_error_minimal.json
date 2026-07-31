@@ -1,0 +1,7 @@
+{
+  "error": {
+    "message": "Asset reference 'img-001' not found in project assets",
+    "stage": "assets"
+  },
+  "success": false
+}

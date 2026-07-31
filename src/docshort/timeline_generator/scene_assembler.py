@@ -110,8 +110,7 @@ class SceneAssembler:
             # If the Scene dataclass itself raises (e.g. a future
             # __post_init__ validation), wrap it.
             raise TimelineGeneratorInternalError(
-                f"Unexpected error creating Scene from ScenePlan "
-                f"'{scene_plan.id}': {exc}",
+                f"Unexpected error creating Scene from ScenePlan '{scene_plan.id}': {exc}",
                 stage=_STAGE,
             ) from exc
 

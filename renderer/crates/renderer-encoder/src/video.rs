@@ -190,7 +190,11 @@ impl VideoEncoder {
             cmd.args(["-threads", &config.thread_count.to_string()]);
         }
 
-        // Output path
+        // Output path. `-y` is required: the exporter writes into a
+        // pre-created NamedTempFile, and without it FFmpeg refuses to
+        // overwrite ("File ... already exists. Exiting.") and the stdin
+        // pipe dies on the next write.
+        cmd.arg("-y");
         cmd.arg(output_path);
 
         let child = cmd.spawn().map_err(|e| RenderError::Ffmpeg {

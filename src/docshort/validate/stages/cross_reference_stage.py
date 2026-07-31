@@ -262,11 +262,7 @@ def _check_segment_orphaned_refs(
 
                 # Check asset_id reference
                 asset_ref: Any = segment.get("asset_id")
-                if (
-                    isinstance(asset_ref, str)
-                    and asset_ref
-                    and asset_ref not in asset_ids
-                ):
+                if isinstance(asset_ref, str) and asset_ref and asset_ref not in asset_ids:
                     _add_issue(
                         issues=issues,
                         code="X-001",
@@ -279,11 +275,7 @@ def _check_segment_orphaned_refs(
 
                 # Check effect_id reference
                 effect_ref: Any = segment.get("effect_id")
-                if (
-                    isinstance(effect_ref, str)
-                    and effect_ref
-                    and effect_ref not in effect_ids
-                ):
+                if isinstance(effect_ref, str) and effect_ref and effect_ref not in effect_ids:
                     _add_issue(
                         issues=issues,
                         code="X-001",
@@ -296,11 +288,7 @@ def _check_segment_orphaned_refs(
 
                 # Check transition_id reference
                 trans_ref: Any = segment.get("transition_id")
-                if (
-                    isinstance(trans_ref, str)
-                    and trans_ref
-                    and trans_ref not in transition_ids
-                ):
+                if isinstance(trans_ref, str) and trans_ref and trans_ref not in transition_ids:
                     _add_issue(
                         issues=issues,
                         code="X-001",

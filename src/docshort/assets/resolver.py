@@ -8,17 +8,27 @@ resolvers for custom schemes.
 
 from __future__ import annotations
 
+import contextlib
 import logging
+import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
+from urllib.error import URLError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
+from docshort.assets.checksum import compute_sha256
 from docshort.assets.exceptions import (
+    AssetCorruptedError,
     AssetResolutionError,
     AssetSecurityError,
     AssetURIError,
 )
 from docshort.assets.types import ResolverProtocol
 from docshort.assets.validator import validate_uri_scheme
+from docshort.cache import Cache, compute_cache_key
 
 if TYPE_CHECKING:
     from docshort.project.context import ProjectContext
@@ -52,7 +62,7 @@ class LocalResolver:
 
         """
         # Extract path after local://
-        after_scheme = uri[len("local://"):]
+        after_scheme = uri[len("local://") :]
         if not after_scheme:
             raise AssetResolutionError(
                 "Empty path in local:// URI",
@@ -77,9 +87,24 @@ class LocalResolver:
 class RemoteResolver:
     """Resolves ``remote://`` URIs via HTTP/HTTPS download.
 
-    Currently validates the URI but actual download is deferred
-    to the Cache module integration.  Only HTTPS URIs are accepted.
+    Downloads remote assets to the project's ``assets/remote/`` directory,
+    caches the resolved path in-memory via the Cache module, and returns
+    the local file path.  On subsequent resolutions the cached path is
+    returned without a network round-trip.
     """
+
+    def __init__(  # noqa: D107
+        self,
+        context: ProjectContext,
+        cache: Cache | None = None,
+    ) -> None:
+        self._context = context
+        self._cache: Cache = cache or Cache(
+            max_items=100,
+            default_ttl_seconds=86400,
+            namespace="remote_assets",
+        )
+        self._remote_dir: Path | None = None
 
     def validate(self, uri: str) -> bool:
         """Validate the URI is a well-formed ``remote://`` URI."""
@@ -87,15 +112,38 @@ class RemoteResolver:
         return scheme == "remote"
 
     def resolve(self, uri: str) -> Path:
-        """Resolve a remote URI.
+        """Resolve a remote URI by downloading the asset.
 
-        For MVP, this validates the URI and raises if the target is
-        not locally cached. Full download support requires Cache module
-        integration (FR-12).
+        Resolution pipeline:
+          1. Extract the actual URL from the ``remote://`` wrapper.
+          2. Compute a deterministic cache key from the URL.
+          3. Check the in-memory cache — return cached path on hit.
+          4. Check the on-disk store — file may survive from a prior session.
+          5. Download the asset on cache + disk miss.
+          6. Return the resolved local path.
+
+        Args:
+            uri: A ``remote://`` URI wrapping an HTTPS URL.
+
+        Returns:
+            Absolute ``Path`` to the downloaded file on disk.
+
+        Raises:
+            AssetSecurityError: If the wrapped URL uses plain HTTP.
+            AssetResolutionError: If the URL is empty or the download fails.
+
         """
-        after_scheme = uri[len("remote://"):]
+        after_scheme = uri[len("remote://") :]
 
-        # Verify HTTPS
+        if not after_scheme:
+            raise AssetResolutionError(
+                "Empty URL in remote:// URI",
+                uri=uri,
+                reason="no URL provided",
+            )
+
+        # Reject plain HTTP (belt-and-suspenders —
+        # AssetManager.resolve_asset already calls validate_uri_security).
         if after_scheme.startswith("http://"):
             raise AssetSecurityError(
                 "Remote URIs must use HTTPS",
@@ -103,12 +151,112 @@ class RemoteResolver:
                 detail="HTTP is not allowed",
             )
 
-        # TODO(TASK-008): Integrate with Cache module for actual download
-        raise AssetResolutionError(
-            "Remote download not yet implemented — asset must be locally cached",
-            uri=uri,
-            reason="cache integration pending",
-        )
+        # Ensure the wrapped value is a valid HTTPS URL (not bare host).
+        if not after_scheme.startswith("https://"):
+            raise AssetResolutionError(
+                "Remote URI must wrap an HTTPS URL",
+                uri=uri,
+                reason=f"unexpected format: {after_scheme[:64]}",
+            )
+
+        # 1. Deterministic cache key from the raw URL
+        cache_key = compute_cache_key(after_scheme, namespace="remote")
+
+        # 2. In-memory cache hit
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            p = Path(cached)
+            if p.exists():
+                return p
+            # Stale entry — file was deleted since last access
+            self._cache.remove(cache_key)
+
+        # 3. On-disk hit (file survived a process restart)
+        ext = _extract_url_extension(after_scheme)
+        disk_path = self._remote_directory / f"{cache_key}{ext}"
+        if disk_path.exists():
+            self._cache.put(cache_key, str(disk_path))
+            return disk_path
+
+        # 4. Download on miss
+        return self._download_and_cache(after_scheme, cache_key, ext)
+
+    def _download_and_cache(self, url: str, cache_key: str, ext: str) -> Path:
+        """Download *url*, store in the remote directory, and cache the path.
+
+        Uses a temporary file for the download, computes a SHA-256
+        checksum, then moves the file to its final deterministic
+        location.  The resolved path is stored in the in-memory cache
+        so subsequent resolutions skip the network round-trip.
+        """
+        fd, tmp_str = tempfile.mkstemp(suffix=".download")
+        try:
+            with os.fdopen(fd, "wb") as buf:
+                req = Request(url, headers={"User-Agent": "DocShort/1.0"})
+                try:
+                    resp = urlopen(req, timeout=30)
+                except URLError as exc:
+                    raise AssetResolutionError(
+                        f"Download failed: {exc.reason}",
+                        uri=url,
+                        reason=str(exc.reason),
+                    ) from exc
+
+                if resp.status != 200:
+                    raise AssetResolutionError(
+                        f"Download failed with HTTP {resp.status}",
+                        uri=url,
+                        reason=f"HTTP {resp.status}",
+                    )
+
+                # Streaming read — safe for large media files
+                while True:
+                    chunk = resp.read(65_536)
+                    if not chunk:
+                        break
+                    buf.write(chunk)
+
+            tmp_path = Path(tmp_str)
+            checksum = compute_sha256(tmp_path)
+
+            dest = self._remote_directory / f"{cache_key}{ext}"
+
+            if dest.exists():
+                # Race: another process wrote the same file first.
+                existing_cs = compute_sha256(dest)
+                if existing_cs != checksum:
+                    # ponytail: URL-hash collision across different content.
+                    # Add a checksum suffix to disambiguate.
+                    dest = self._remote_directory / f"{cache_key}_{checksum[:8]}{ext}"
+                else:
+                    tmp_path.unlink()
+                    self._cache.put(cache_key, str(dest))
+                    return dest
+
+            shutil.move(str(tmp_path), str(dest))
+            self._cache.put(cache_key, str(dest))
+            return dest
+
+        except (AssetResolutionError, AssetCorruptedError):
+            # Re-raise known asset errors without cleanup interference.
+            # The temp file may or may not exist depending on where the
+            # error occurred.
+            _try_unlink(tmp_str)
+            raise
+
+        except Exception:
+            _try_unlink(tmp_str)
+            raise
+
+    # ── Internal helpers ───────────────────────────────────────────────
+
+    @property
+    def _remote_directory(self) -> Path:
+        """Lazy-initialised path to ``assets/remote/`` under the project root."""
+        if self._remote_dir is None:
+            self._remote_dir = self._context.project_root / "assets" / "remote"
+            self._remote_dir.mkdir(parents=True, exist_ok=True)
+        return self._remote_dir
 
 
 class ProviderResolver:
@@ -209,6 +357,40 @@ class CacheResolver:
         )
 
 
+# ── Module-level helpers ──────────────────────────────────────────────────
+
+
+def _extract_url_extension(url: str) -> str:
+    """Extract the lowercase file extension from a URL path.
+
+    Returns an empty string if the URL has no discernible extension
+    (e.g. a pathless URL or one ending in a slash).
+
+    Args:
+        url: A full HTTPS URL (e.g. ``https://cdn.example.com/video.mp4?auth=1``).
+
+    Returns:
+        The extension including the dot (e.g. ``.mp4``), or ``""``.
+
+    """
+    parsed = urlparse(url)
+    path = parsed.path
+    if not path or "." not in path:
+        return ""
+    _, _, ext = path.rpartition(".")
+    if not ext or "/" in ext:
+        return ""
+    # Strip any query / fragment remnants
+    clean = ext.split("?")[0].split("#")[0].lower()
+    return f".{clean}" if clean else ""
+
+
+def _try_unlink(path_str: str) -> None:
+    """Remove *path_str* if it exists, swallowing ``OSError``."""
+    with contextlib.suppress(OSError):
+        os.unlink(path_str)
+
+
 # ── Resolver Registry ─────────────────────────────────────────────────────
 
 
@@ -277,7 +459,7 @@ def create_default_registry(context: ProjectContext) -> ResolverRegistry:
     registry = ResolverRegistry()
 
     registry.register("local", LocalResolver(context))
-    registry.register("remote", RemoteResolver())
+    registry.register("remote", RemoteResolver(context))
     registry.register("provider", ProviderResolver())
     registry.register("package", PackageResolver())
     registry.register("generated", GeneratedResolver())

@@ -64,7 +64,7 @@ pub struct SceneBoundary {
 /// Per-track summary within the schedule.
 ///
 /// Stores the ordered list of segments for a single track.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TrackSchedule {
     /// Track identifier.
     pub track_id: String,
@@ -190,6 +190,7 @@ mod tests {
             0,
             InterpolationMode::Linear,
             Some("asset-1".into()),
+            None,
             0,
             0,
         )

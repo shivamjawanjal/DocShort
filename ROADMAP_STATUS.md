@@ -1,6 +1,6 @@
 # DocShort AI — Roadmap Status
 
-**Last Updated:** 2026-07-28 (Sprint 7 — TASK-030 COMPLETE)
+**Last Updated:** 2026-07-31 (TASK-040 COMPLETE)
 
 ---
 
@@ -31,7 +31,7 @@
 | Template Manager | ✅ Complete | TASK-016 | 12 source modules, 715 tests (M1: core infrastructure; M2: discovery, loading, search; M3: import/export, versioning, built-in templates; M4: production readiness) |
 | Workflow Engine | ✅ Complete | TASK-017 | 4 source modules, 569 tests (M1 + M2 + M3 + M4: orchestration, checkpoints, resume & recovery, production readiness) |
 | AI Director | ✅ Milestone 2 | TASK-018 | 4 source modules, 328 tests (M1: public API, M2: orchestration pipeline, progress, cancellation, determinism) |
-| Script Generator | ⬜️ Pending | TASK-019 | Depends on AI Director, Timeline Generator |
+| Script Generator | ✅ Complete | TASK-019 | 10 source modules, 873 tests, all milestones; wired into `docshort generate` CLI |
 | Scene Planner | ✅ Complete | TASK-020 | 5 source modules, 330+ tests (M3A, M3B, M4) |
 | TTS / Narration | ✅ Milestone 4 | TASK-021 | M1: architecture skeleton + validator + models (193 tests), M2: NarrationBuilder (123 tests), M3: KokoroProvider (85 tests), M4: NarrationGenerator orchestration (144 tests) |
 
@@ -58,23 +58,29 @@
 
 ## Phase 5: Integration & Polish (Sprints 8–9)
 
-| Component | Status |
-|---|---|
-| Integration Tests | ✅ Partial (Timeline Generator: 48 integration tests) |
-| Golden-file Render Tests | ⬜️ Pending |
-| CLI Polish | ⬜️ Pending |
-| Performance Optimization | ⬜️ Pending |
+| Component | Status | Task | Notes |
+|---|---|---|---|
+| Integration Tests | ✅ Complete | TASK-031 | IPC schema contract, pipeline seam tests, cross-layer integration |
+| Compositor Wired into CLI | ✅ Complete (M1–M5) | TASK-038 M1–M5 | Images + camera motion + effects + subtitles + synchronized audio in MP4 |
+| `docshort generate` end-to-end MP4 | ✅ Complete | TASK-039 | L1/L2/L4 closed; narration synthesized in FINALIZING; duck determinism fixed (apad) |
+| Readiness Audit | ✅ Complete | TASK-040 | Report: `docs/reports/TASK-040_READINESS_AUDIT.md` — architecture 8.0 / pipeline 7.5 / release readiness 6.0; L3 music confirmed only missing PRD feature; 36 pre-existing Python failures + 5 ruff D104 errors block release |
+| Stabilization & Debt Cleanup | ✅ Complete | TASK-042 | Report: `docs/reports/TASK-042_STABILIZATION_REPORT.md` — 36 failures fixed (9384 passed / 0 failed / 1 skipped), 5 D104 resolved (stubs deleted), 5 mypy errors fixed, dead config audited; health 8.9/10; ready for TASK-041 |
+| Music source + producer (L3) | ⬜️ Planned | TASK-041 | Close the only missing PRD feature (PRD.md:81 music bed) |
+| Golden-file Render Tests | ⬜️ Pending | TASK-032 M2+ | Requires image/motion wiring first |
+| CLI Polish | ✅ M1 Complete | TASK-032 M1 | `docshort generate` command implemented |
+| Image Loading & Camera Motion | ✅ Complete | TASK-038 M2 | Wire renderer-image and renderer-motion |
+| Performance Optimization | ⬜️ Pending | | |
 
 ---
 
 ## v1.0 Release Criteria
 
-- [ ] End-to-end pipeline produces 30s documentary MP4
+- [ ] End-to-end pipeline produces 30s documentary MP4 (images, motion, effects, subtitles, audio all wired; duration/fidelity TBD)
 - [ ] 24fps output at 1920×1080
 - [ ] Narration with word-level caption highlighting
 - [ ] Ken Burns motion on still images
 - [ ] Music ducking during narration
-- [ ] CLI: `docshort generate --topic "X" --duration 120`
+- [x] CLI: `docshort generate --prompt "X" [--duration 120]`
 - [ ] AITL validation is enforced at every stage
 - [ ] Plugin system functional with at least one example plugin
 
@@ -89,5 +95,6 @@
 | Sprint 3 | Timeline Engine + Generator (Production-Ready) | ✅ Complete |
 | Sprint 4 | AI Services + Workflow Engine + Plugin Manager + Renderer (Rust M1) (Director, Script, Scene Planner, TTS, Workflow, Plugins, Rust Provider) | ✅ Complete |
 | Sprint 5 | Rendering Foundation (Rust Core Infrastructure + M2 Complete) | ✅ Complete |
-| Sprint 6–7 | Rendering Orchestration + Media Backend | 🔄 In Progress |
-| Sprint 8–9 | Integration & Polish | ⬜️ Planned |
+| Sprint 6–7 | Rendering Orchestration + Media Backend | ✅ Complete |
+| Sprint 8 | Integration & Polish | ✅ Complete |
+| Sprint 9 | Final Hardening | 🏃 Active (TASK-039/040/042 done; TASK-041 music, TASK-043 release pending) |

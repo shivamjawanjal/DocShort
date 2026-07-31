@@ -1,7 +1,8 @@
 # DocShort AI — Dependency Graph
 
-**Version 1.1**
-**Date:** 2026-07-14
+**Version 1.2**
+**Date:** 2026-07-27
+**Changes:** ADR-004 — FFmpeg subprocess replaces C++ FFI as canonical media backend
 
 ---
 
@@ -10,7 +11,7 @@
 ```
 A ──► B     = A depends on B (B must exist/init before A)
 A ──► B     = A calls B at runtime
-A ══► B     = Cross-language boundary (A spawns / FFI calls B)
+A ══► B     = Cross-language boundary (A spawns subprocess B)
 A ⇢ B       = Plugin hook (A fires hook that B may handle)
 ```
 
@@ -89,41 +90,47 @@ A ⇢ B       = Plugin hook (A fires hook that B may handle)
                                  └──────┬───────┘
                                         │
                                         ▼
-                                 ╔═══════════════════════════════════════════════╗
-                                 ║  Rust Renderer (subprocess)
-                                 ║  ┌──────────────────────────────────────┐
-                                 ║  │           Renderer                   │
-                                 ║  │           (Rust)                     │
-                                 ║  └──┬───────┬───────┬───────┬───────────┘
-                                 ║     │       │       │       │
-                                 ║     ▼       ▼       ▼       ▼
-                                 ║  ┌────┐ ┌────┐ ┌────┐ ┌──────┐
-                                 ║  │ Mo-│ │Cam-│ │ Ef-│ │Subti-│
-                                 ║  │tion│ │era │ │fect│ │ tle  │
-                                 ║  └────┘ └────┘ └────┘ └──────┘
-                                 ║     │       │       │
-                                 ║     ▼       ▼       ▼
-                                 ║  ┌──────────────────────┐     ══════════════╗
-                                 ║  │       Exporter       │                  ║
-                                 ║  │       (Rust)         │                  ║
-                                 ║  └──────────────────────┘                  ║
-                                 ╚════════════════════════════════════════════╝
-                                                                              ║
-                                   ═══════════════════════════════════════════╝
-                                   ║  C++ (FFI via .so/.dll)
-                                   ║  ┌──────────────────┐  ┌────────────────┐
-                                   ║  │   Audio Engine    │  │  FFmpeg Engine │
-                                   ║  │     (C++)        │  │    (C++)       │
-                                   ║  │                  │  │                │
-                                   ║  │  ┌──────────────┐│  │ ┌────────────┐ │
-                                   ║  │  │    Mixer     ││  │ │  Encoder   │ │
-                                   ║  │  ├──────────────┤│  │ ├────────────┤ │
-                                   ║  │  │   Ducking    ││  │ │  Muxer     │ │
-                                   ║  │  ├──────────────┤│  │ ├────────────┤ │
-                                   ║  │  │   Fade       ││  │ │ HWAccel    │ │
-                                   ║  │  └──────────────┘│  │ └────────────┘ │
-                                   ║  └──────────────────┘  └────────────────┘
-                                   ╚═══════════════════════════════════════════
+                                  ╔═══════════════════════════════════════════════╗
+                                  ║  Rust Renderer (subprocess)
+                                  ║  ┌──────────────────────────────────────┐
+                                  ║  │           Renderer                   │
+                                  ║  │           (Rust)                     │
+                                  ║  └──┬───────┬───────┬───────┬───────────┘
+                                  ║     │       │       │       │
+                                  ║     ▼       ▼       ▼       ▼
+                                  ║  ┌────┐ ┌────┐ ┌────┐ ┌──────┐
+                                  ║  │ Mo-│ │Cam-│ │ Ef-│ │Subti-│
+                                  ║  │tion│ │era │ │fect│ │ tle  │
+                                  ║  └────┘ └────┘ └────┘ └──────┘
+                                  ║     │       │       │
+                                  ║     ▼       ▼       ▼
+                                  ║  ┌──────────────────────┐     ══════════════╗
+                                  ║  │       Exporter       │                  ║
+                                  ║  │       (Rust)         │                  ║
+                                  ║  └──────────────────────┘                  ║
+                                  ╚════════════════════════════════════════════╝
+                                                                               ║
+                                    ═══════════════════════════════════════════╝
+                                    ║  FFmpeg subprocess (stdin/stdout pipes)
+                                    ║  ┌──────────────────┐  ┌────────────────┐
+                                    ║  │  renderer-audio   │  │renderer-encoder│
+                                    ║  │  (Rust)           │  │  (Rust)        │
+                                    ║  │                   │  │                │
+                                    ║  │  ┌──────────────┐│  │ ┌────────────┐ │
+                                    ║  │  │ AudioMixer   ││  │ │VideoEncoder│ │
+                                    ║  │  ├──────────────┤│  │ ├────────────┤ │
+                                    ║  │  │ ffmpeg.rs    ││  │ │AudioEncoder│ │
+                                    ║  │  └──────────────┘│  │ ├────────────┤ │
+                                    ║  └──────────────────┘  │ │   Muxer    │ │
+                                    ║                         │ └────────────┘ │
+                                    ║                         └────────────────┘
+                                    ╚═══════════════════════════════════════════
+                                              │
+                                              ▼
+                                    ┌──────────────────┐
+                                    │     FFmpeg       │
+                                    │  (external bin)  │
+                                    └──────────────────┘
 ```
 
 ---
@@ -188,19 +195,25 @@ Pipeline stages execute in this order (managed by Workflow Engine):
 
 | Module | Depends On | Used By |
 |---|---|---|
-| Renderer | Motion, Camera, Effects, Subtitle, Exporter, Audio Engine (C++), FFmpeg Engine (C++) | (none — CLI entry point) |
+| Renderer | Motion, Camera, Effects, Subtitle, Exporter, Audio Engine (Rust), FFmpeg Engine (Rust) | (none — CLI entry point) |
 | Motion Engine | (none) | Renderer |
 | Camera Engine | Effects Engine | Renderer |
 | Effects Engine | (none) | Camera Engine, Renderer |
 | Subtitle Engine | (none) | Renderer |
-| Exporter | FFmpeg Engine (C++), Audio Engine (C++) | Renderer |
+| Audio Engine (`renderer-audio`) | FFmpeg subprocess | Renderer, Exporter |
+| FFmpeg Engine (`renderer-encoder`) | FFmpeg subprocess | Renderer, Exporter |
+| Exporter | FFmpeg Engine (`renderer-encoder`), Audio Engine (`renderer-audio`) | Renderer |
 
-### C++ Modules (Layer 4)
+### C++ Modules (Layer 4) — Preserved Stubs
 
-| Module | Depends On | Used By |
+> **Note:** These directories contain stub code only. They are preserved as potential
+> future reference implementations but are NOT used in the current architecture.
+> See [ADR-004](docs/adr/ADR-004-media-backend.md).
+
+| Module | Status | Used By |
 |---|---|---|
-| Audio Engine | FFmpeg Engine (for decode/encode) | Renderer (via FFI), Exporter (via FFI) |
-| FFmpeg Engine | external: FFmpeg libavcodec, libavformat, libavutil, libswscale | Audio Engine, Exporter |
+| Audio Engine (`audio-engine/`) | Stub only — no real FFmpeg calls | (none) |
+| FFmpeg Engine (`ffmpeg-engine/`) | Stub only — no real FFmpeg calls | (none) |
 
 ---
 
@@ -231,14 +244,27 @@ renderer/
     ├── rayon                     ← Thread pool for pixel ops
     ├── image                     ← Image loading and basic transforms
     ├── ab_glyph                  ← Font rasterization for captions
-    ├── libc                      ← FFI support (dlopen, etc.)
+    ├── which                     ← FFmpeg binary discovery on PATH
+    ├── once_cell                 ← Cached FFmpeg path (lazy static)
+    ├── tempfile                  ← Temp files for FFmpeg pipe operations
     └── walkdir                   ← Asset directory walking (future)
-
-  [build-dependencies]
-    └── cc                        ← C++ compilation via build.rs
 ```
 
-### C++
+### FFmpeg (External Binary)
+
+```
+FFmpeg must be installed on the system PATH.
+Required: ffmpeg binary (any recent version, 5.x+ recommended)
+No FFmpeg development headers or libraries are required.
+No C++ compiler is required for development.
+
+Optional FFmpeg features (auto-detected at runtime):
+  ├── libx264      — H.264 video encoding (required)
+  ├── libfdk_aac   — AAC audio encoding (preferred, falls back to native aac)
+  └── libsvtav1    — AV1 encoding (future use)
+```
+
+### C++ (Preserved Stubs — Not Built by Default)
 
 ```
 audio-engine/CMakeLists.txt:
@@ -248,6 +274,9 @@ audio-engine/CMakeLists.txt:
 ffmpeg-engine/CMakeLists.txt:
   ├── FFMPEG_ENGINE_SOURCES:    ffmpeg_engine.cpp, transcoder.cpp, hwaccel.cpp, muxer.cpp
   └── LINK_LIBRARIES:           FFmpeg::libavcodec, FFmpeg::libavformat, FFmpeg::libavutil, FFmpeg::libswscale
+
+Note: These CMakeLists.txt files exist for reference but are not built by the
+standard `cargo build`. The C++ code is stub-only and unused. See ADR-004.
 ```
 
 ---
@@ -278,8 +307,8 @@ Renderer::render_scene(scene)
   │   └── render_caption(frame, caption, frame_index)        ──► Subtitle Engine
   │
   └── exporter.write_frame(frame)
-        └── video_encoder_send_frame(enc, rgba, pts)         ══► C++ FFmpeg Engine
-        └── video_encoder_receive_packet(enc, buf, size, pts) ══► C++ FFmpeg Engine
+        └── video_encoder.write_frame(rgba)                  ══► FFmpeg subprocess
+        └── video_encoder.finish()                           ══► FFmpeg subprocess
 ```
 
 Interleaved Audio/Video rendering path (per frame):
@@ -288,51 +317,38 @@ Interleaved Audio/Video rendering path (per frame):
 Renderer::render_frame(scene, frame_idx)
   │
   ├── [Video compositing and caption overlay as above...]
-  ├── video_encoder_send_frame(enc, rgba, pts)                        ══► C++ FFmpeg Engine
-  ├── video_encoder_receive_packet(enc, out_packet, max_sz, &sz, pts) ══► C++ FFmpeg Engine
+  ├── video_encoder.write_frame(rgba)                               ══► FFmpeg subprocess
   │
-  ├── audio_engine_mix_and_duck_span(tracks, start_sample, samples)   ══► C++ Audio Engine
-  │   ├── audio_engine_duck(target, target_cap, ..., sidechain, ...)  ══► C++ Audio Engine
-  │   ├── audio_engine_fade(buffer, buffer_cap, ...)                  ══► C++ Audio Engine
-  │   └── audio_engine_mix(engine, buffers, gains, ..., out_mixed)    ══► C++ Audio Engine
+  ├── audio_mixer.mix_audio(tracks, format)                         ══► FFmpeg subprocess
+  │   ├── audio_mixer.apply_ducking(music, narration, format, ...)  ══► FFmpeg subprocess
+  │   └── audio_mixer.apply_fade(pcm, format, in, out)             ══► FFmpeg subprocess
   │
-  └── audio_encoder_send_samples(enc, out_mixed, samples)             ══► C++ FFmpeg Engine
-      └── audio_encoder_receive_packet(enc, out_packet, max_sz, pts)  ══► C++ FFmpeg Engine
+  └── audio_encoder.write_audio(pcm)                                ══► FFmpeg subprocess
+      └── audio_encoder.finish()                                    ══► FFmpeg subprocess
 ```
 
 ---
 
-## 7. Cross-Language FFI Surface
+## 7. Cross-Language Boundaries
 
-### Rust → C++ (C ABI - Statically Linked & Capacity-Bounded)
+### Rust → FFmpeg (Subprocess via stdin/stdout)
 
-These functions are the complete FFI surface between Rust and C++. All dynamic buffer writes specify capacities to ensure memory safety.
+All media operations (audio decode/mix/duck/fade, video encode, audio encode, mux) are performed by spawning FFmpeg as a subprocess. Data is piped through stdin/stdout as raw bytes.
 
-```
-// Audio Engine (audio_engine.h)
-int   audio_engine_create(int sample_rate, int channels, void** out_engine);
-int   audio_engine_decode(void* engine, const char* path, float* out_buffer, int max_capacity, int* out_samples, int* out_channels, int* out_sr);
-int   audio_engine_mix(void* engine, const float** buffers, const int* buffer_lengths, const float* gains, int count, float* out_mixed, int max_capacity, int* out_written_samples);
-int   audio_engine_duck(float* target, int target_capacity, int target_samples, const float* sidechain, int sidechain_capacity, int sidechain_samples, float reduction_db, float attack_ms, float release_ms, float threshold_db, int sample_rate);
-int   audio_engine_fade(float* buffer, int buffer_capacity, int num_samples, int fade_samples, bool fade_in);
-void  audio_engine_destroy(void* engine);
+**Discovery:** `which::which("ffmpeg")` with cached path (via `once_cell::Lazy<Mutex<Option<PathBuf>>>`)
 
-// FFmpeg Engine (ffmpeg_engine.h)
-int   video_encoder_create(int width, int height, int fps, const VideoConfig* config, void** out_enc);
-int   video_encoder_send_frame(void* enc, const uint8_t* rgba, int64_t pts);
-int   video_encoder_receive_packet(void* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
-void  video_encoder_destroy(void* enc);
+**Data formats:**
+- Audio PCM: `f32le` (32-bit float, little-endian), 44100 Hz, stereo
+- Video frames: `rawvideo` RGBA, piped to stdin
+- Encoded output: H.264 video (libx264), AAC audio
 
-int   audio_encoder_create(int sample_rate, int channels, const AudioConfig* config, void** out_enc);
-int   audio_encoder_send_samples(void* enc, const float* pcm, int num_samples);
-int   audio_encoder_receive_packet(void* enc, uint8_t* out_data, int max_size, int* out_size, int64_t* out_pts);
-void  audio_encoder_destroy(void* enc);
+**Error handling:** All FFmpeg failures produce `RenderError::Ffmpeg { message, stage, exit_code }`
 
-int   muxer_create(const char* path, const VideoConfig* vcfg, const AudioConfig* acfg, void** out_mux);
-int   muxer_write_video_packet(void* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
-int   muxer_write_audio_packet(void* mux, const uint8_t* data, int size, int64_t pts, int64_t dts);
-void  muxer_close(void* mux);
-```
+**Architecture compliance:** All Rust code in `renderer-audio` and `renderer-encoder` crates is tested for:
+- No `unsafe` in production code
+- No `unwrap()` in production code
+- No `println!` in production code
+- No `FIXME` in production code
 
 ### Python → Rust (Subprocess CLI)
 
@@ -370,7 +386,7 @@ renderer --input <path> --output <path>
 | Boundary | Coupling Method |
 |---|---|
 | Python ↔ Rust | Filesystem (AITL JSON file). Zero coupling at code level. |
-| Rust ↔ C++ | C FFI (extern "C" functions). Opaque void* handles. |
+| Rust ↔ FFmpeg | Subprocess (stdin/stdout pipes). Zero coupling at code level. |
 | Python ↔ Python | In-process function calls. Single AITL dict passed. |
 
 ### Potential Coupling Concerns
@@ -378,7 +394,7 @@ renderer --input <path> --output <path>
 | Concern | Mitigation |
 |---|---|
 | Camera Engine depends on Effects Engine | Interface is generic `apply_effect(pixels, effect) → pixels` — no shared state |
-| Exporter depends on both C++ engines | Wrapped behind `EncoderHandle` and `MuxerHandle` traits — swapable |
+| Exporter depends on both media engines | Wrapped behind `VideoEncoder`, `AudioEncoder`, and `Muxer` traits — swappable |
 | AI Director used by 3 stages | Director is a stateless orchestrator — each call is independent |
 
 ---

@@ -1579,7 +1579,6 @@ class TestM4ArchitectureCompliance:
             "from docshort.script_generator",
             "from docshort.planner",
             "from docshort.timeline_generator",
-            "from docshort.renderer",
             "from docshort.cache",
             "from docshort.assets",
             "from docshort.config",
@@ -1641,12 +1640,30 @@ class TestM4ArchitectureCompliance:
                 assert node.type is not None, f"Bare except at line {node.lineno}"
 
     def test_no_os_sys_file_operations(self) -> None:
-        """engine.py does not perform file I/O."""
+        """engine.py file I/O only inside _execute_finalizing (renderer bridge)."""
         engine_path = WORKFLOW_DIR / "engine.py"
         content = engine_path.read_text(encoding="utf-8")
+        lines = content.splitlines(keepends=True)
 
-        assert "open(" not in content
-        assert "os.path" not in content
+        # Find _execute_finalizing line range
+        tree = ast.parse(content)
+        func_start = None
+        func_end = None
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "_execute_finalizing":
+                func_start = node.lineno
+                func_end = node.end_lineno
+                break
+
+        assert func_start is not None, "_execute_finalizing not found in engine.py"
+
+        for i, line in enumerate(lines, start=1):
+            stripped = line.strip()
+            if "open(" in stripped or "os.path" in stripped:
+                assert func_start <= i <= func_end, (
+                    f"File I/O at line {i} outside _execute_finalizing "
+                    f"(lines {func_start}-{func_end}): {stripped}"
+                )
 
     def test_no_random_module(self) -> None:
         """engine.py does not import random."""
@@ -1881,7 +1898,7 @@ class TestM4RegressionCriticalPaths:
     def test_engine_rejects_none_director(self) -> None:
         """WorkflowEngine raises WorkflowValidationError for None director."""
         with pytest.raises(WorkflowValidationError) as exc_info:
-            WorkflowEngine(ai_director=None)
+            WorkflowEngine(ai_director=None)  # type: ignore[arg-type]
 
         assert "ai_director" in (exc_info.value.path or "")
 

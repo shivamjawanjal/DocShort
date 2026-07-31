@@ -110,10 +110,7 @@ class AssetRegistry:
         """
         data: dict[str, Any] = {
             "version": _REGISTRY_VERSION,
-            "assets": {
-                asset_id: asset.to_dict()
-                for asset_id, asset in self._assets.items()
-            },
+            "assets": {asset_id: asset.to_dict() for asset_id, asset in self._assets.items()},
         }
 
         tmp_path = self._index_path.with_suffix(".json.tmp")

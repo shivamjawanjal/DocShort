@@ -7,6 +7,84 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.56.0] — 2026-07-31
+
+### Added — TASK-038 M1 — Wire compositor into CLI pipeline
+
+**Replaced black-frame placeholder in renderer-cli with actual compositor calls, producing per-scene colored visual output instead of solid black.**
+
+- Added `renderer-compositor` dependency to `renderer-cli/Cargo.toml`
+- Replaced `vec![0u8; frame_size]` with `FrameComposer::compose_with_background()` in `handle_render()`
+- Added `scene_color()` helper — deterministic DJB2 hash of `scene_id` produces distinct colors per scene
+- Removed unused `frame_size` variable
+- Frame entries now use `entry.frame_index` and `entry.scene_id` from schedule data
+- All 165 Rust tests pass (no regressions); all Python gates green
+
+## [0.55.0] — 2026-07-31
+
+### Added — TASK-037 — Multi-Provider Asset Expansion
+
+**Extended the asset provider ecosystem with UnsplashProvider and PixabayProvider, normalized metadata across all providers, added health metrics tracking, and implemented automatic fallback from unhealthy providers.**
+
+- `src/docshort/assets/sources/unsplash.py` — UnsplashAsset, UnsplashProvider with cache integration and `remote://` URIs
+- `src/docshort/assets/sources/pixabay.py` — PixabayAsset, PixabayProvider with image+video search and `remote://` URIs
+- `src/docshort/assets/search/unsplash_adapter.py` — UnsplashProviderAdapter (normalizes to AssetSearchResult)
+- `src/docshort/assets/search/pixabay_adapter.py` — PixabayProviderAdapter (normalizes to AssetSearchResult)
+- `src/docshort/assets/search/health.py` — ProviderHealthData, ProviderHealthTracker (thread-safe health metrics)
+- `src/docshort/assets/providers/unsplash/plugin.toml` — plugin descriptor
+- `src/docshort/assets/providers/pixabay/plugin.toml` — plugin descriptor
+- 44 tests in `test_provider_expansion.py` covering: provider search, adapters, metadata normalization, health tracker, plugin discovery, provider fallback
+- All quality gates pass: `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (90/90 across both test files)
+
+## [0.54.0] — 2026-07-30
+
+### Added — TASK-036 — Multi-Provider Asset Orchestration
+
+**Implemented a multi-provider asset search orchestration layer that discovers providers through the plugin framework, searches concurrently, deduplicates, and ranks results deterministically.**
+
+- `src/docshort/assets/search/` — new package with `models.py` (SearchQuery, AssetSearchResult, RankingConfig), `provider_protocol.py` (AssetProviderProtocol), `pexels_adapter.py` (PexelsProviderAdapter), `ranking_engine.py` (9-dimension deterministic scoring), `service.py` (AssetSearchService with ThreadPoolExecutor concurrency, dedup, cache, provider priority tiebreaker)
+- `src/docshort/config/models.py` — added `AssetSearchConfig` with provider_priority, ranking_weights, max_workers, timeout_seconds, max_assets, cache_ttl_seconds; wired into `AssetConfig.search`
+- 46 tests in `test_asset_search.py` covering: basic search, multi-provider, provider failure, duplicate removal, ranking, deterministic ordering, provider priority, cache, empty results, timeout, config reload, RankingConfig validation, provider discovery, SearchQuery/AssetSearchResult models
+- All quality gates pass: `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (46/46)
+
+## [0.53.0] — 2026-07-30
+
+### Added — TASK-035 M2.1 — Asset Provider Plugin Registration
+
+**Integrated PexelsProvider into the existing plugin framework so providers are discoverable through PluginManager/PluginRegistry with zero hardcoded provider construction.**
+
+- `pexels.py` — `PexelsProvider.initialize()` signature changed: `api_key: str` → `api_key: str = ""` for lifecycle compatibility (PluginLoader calls `initialize()` with no args).
+- `src/docshort/assets/providers/pexels/plugin.toml` — plugin descriptor (id=`pexels-provider`, capability=`asset_loader`, entry_point=`docshort.assets.sources.pexels:PexelsProvider`).
+- 52 tests in `test_provider_plugin_registration.py` covering: auto-discovery, registration, duplicate prevention, lookup by capability/id, capability filtering, provider enumeration, load/enable/unload/reload lifecycle, full end-to-end flow, error handling, architecture boundary (no direct PexelsProvider construction through the pipeline).
+- All quality gates pass on changed files: `ruff check`, `ruff format --check`, `mypy --strict`, `pytest` (52/52).
+
+## [0.52.0] — 2026-07-30
+
+### Added — TASK-034 — Renderer Integration into WorkflowEngine
+
+**Wired the Renderer into the WorkflowEngine FINALIZING stage so the full pipeline (CLI → AIDirector → TimelineGenerator → Renderer → MP4) executes end-to-end.**
+
+- `WorkflowResult.renderer_result` field — stores `RendererResult`, serialized in `to_dict`/`from_dict`, omitted when `None`.
+- `WorkflowEngine.__init__` accepts optional `renderer` parameter; `renderer` property exposed.
+- `_execute_finalizing` implemented — extracts `director_result.timeline_result.timeline`, serializes to AITL JSON via `aitl_timeline_to_dict()` + temp `.aitl.json` file, invokes `Renderer.render()`, returns `RendererResult`.
+- FINALIZING stage in `execute()` and `resume()` passes `(director_result, self._renderer)` as dependencies.
+- CLI `cmd_generate()` constructs `Renderer(RustRendererProvider())`, injects via `WorkflowEngine(renderer=renderer)`.
+- CLI distinguishes renderer failures (exit code `ERROR_RENDERER = 3`) from pipeline failures (exit code 2) by checking `WorkflowExecutionError.stage == "finalizing"`.
+- Temp AITL file cleaned up in `finally` block; output MP4 goes to `./exports/<project_id>.mp4`.
+- Architecture boundary tests updated to reflect new renderer dependency — engine.py now allows lazy renderer imports inside `_execute_finalizing` and file I/O for the AITL bridge.
+- 19 new focused tests + 587 total workflow tests passing.
+
+### Changed
+
+- Architecture boundary tests updated:
+  - `TestArchitectureBoundaries::test_no_renderer_imports` — exempts engine.py (lazy import OK)
+  - `TestArchitectureBoundariesM2::test_engine_no_renderer` — removed (superseded)
+  - `TestM2ArchitectureAudit::test_engine_no_forbidden_imports` — removed `renderer`, `timeline` from forbidden list
+  - `TestM3ArchitectureAudit::test_engine_no_top_level_rendering_imports` — renamed, checks only top-level imports
+  - `TestM3ForbiddenImports::test_no_renderer_imports` — exempts engine.py
+  - `TestM4ArchitectureCompliance::test_engine_no_ai_director_internal_imports` — removed `from docshort.renderer` from forbidden list
+  - `TestM4ArchitectureCompliance::test_no_os_sys_file_operations` — allows file I/O inside `_execute_finalizing` only
+
 ## [0.49.0] — 2026-07-28
 
 ### Added — TASK-029 — FFmpeg Encoder Engine: Multi-Codec, Multi-Container, Validation & Integration Tests

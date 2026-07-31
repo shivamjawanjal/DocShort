@@ -49,6 +49,61 @@ from dataclasses import dataclass
 from typing import Any
 
 # ---------------------------------------------------------------------------
+# Resolution
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class IpcResolution:
+    """Output resolution in pixels — matches the IPC schema ``resolution`` definition.
+
+    Attributes:
+        width:  Width in pixels (must be > 0).
+        height: Height in pixels (must be > 0).
+
+    Raises:
+        ValueError: If width or height are <= 0.
+
+    """
+
+    width: int
+    height: int
+
+    def __post_init__(self) -> None:
+        """Validate basic field constraints."""
+        if self.width <= 0:
+            raise ValueError(
+                f"IpcResolution.width must be > 0, got {self.width}.",
+            )
+        if self.height <= 0:
+            raise ValueError(
+                f"IpcResolution.height must be > 0, got {self.height}.",
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialise to a JSON-compatible dictionary.
+
+        Returns:
+            ``{"width": …, "height": …}``.
+
+        """
+        return {"width": self.width, "height": self.height}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> IpcResolution:
+        """Deserialise from a dictionary.
+
+        Args:
+            data: Dictionary with ``width`` and ``height`` keys.
+
+        Returns:
+            A new ``IpcResolution`` instance.
+
+        """
+        return cls(width=data["width"], height=data["height"])
+
+
+# ---------------------------------------------------------------------------
 # Request
 # ---------------------------------------------------------------------------
 
@@ -62,19 +117,17 @@ class IpcRequestOptions:
     output.
 
     Attributes:
-        fps:               Target frames per second.
-        resolution_width:  Target width in pixels.
-        resolution_height: Target height in pixels.
-        video_codec:       Video codec name (e.g. ``"h264"``).
-        audio_codec:       Audio codec name (e.g. ``"aac"``).
-        quality:           Quality preset (e.g. ``"high"``).
-        threads:           Number of worker threads.
+        fps:         Target frames per second.
+        resolution:  Output resolution override (``IpcResolution``).
+        video_codec: Video codec name (e.g. ``"h264"``).
+        audio_codec: Audio codec name (e.g. ``"aac"``).
+        quality:     Quality preset (e.g. ``"high"``).
+        threads:     Number of worker threads.
 
     """
 
     fps: int | None = None
-    resolution_width: int | None = None
-    resolution_height: int | None = None
+    resolution: IpcResolution | None = None
     video_codec: str | None = None
     audio_codec: str | None = None
     quality: str | None = None
@@ -85,15 +138,15 @@ class IpcRequestOptions:
 
         Returns:
             A dictionary with only the non-``None`` fields.
+            Resolution is serialised as the canonical nested
+            ``{"width": …, "height": …}`` object.
 
         """
         result: dict[str, Any] = {}
         if self.fps is not None:
             result["fps"] = self.fps
-        if self.resolution_width is not None:
-            result["resolution_width"] = self.resolution_width
-        if self.resolution_height is not None:
-            result["resolution_height"] = self.resolution_height
+        if self.resolution is not None:
+            result["resolution"] = self.resolution.to_dict()
         if self.video_codec is not None:
             result["video_codec"] = self.video_codec
         if self.audio_codec is not None:
@@ -108,6 +161,12 @@ class IpcRequestOptions:
     def from_dict(cls, data: dict[str, Any]) -> IpcRequestOptions:
         """Deserialise from a dictionary.
 
+        Accepts the canonical nested ``resolution`` object
+        (``{"width": …, "height": …}``) as well as legacy flat
+        ``resolution_width`` / ``resolution_height`` fields for
+        backward compatibility.  Serialisation always emits the
+        canonical nested format.
+
         Args:
             data: Dictionary (e.g. from ``to_dict()``).
 
@@ -115,10 +174,20 @@ class IpcRequestOptions:
             A new ``IpcRequestOptions`` instance.
 
         """
+        resolution: IpcResolution | None = None
+        res_raw: object = data.get("resolution")
+        if isinstance(res_raw, dict):
+            resolution = IpcResolution.from_dict(res_raw)
+        # ponytail: legacy flat fields — accept both formats
+        elif res_raw is None:
+            w: object = data.get("resolution_width")
+            h: object = data.get("resolution_height")
+            if isinstance(w, int) and isinstance(h, int):
+                resolution = IpcResolution(width=w, height=h)
+
         return cls(
             fps=data.get("fps"),
-            resolution_width=data.get("resolution_width"),
-            resolution_height=data.get("resolution_height"),
+            resolution=resolution,
             video_codec=data.get("video_codec"),
             audio_codec=data.get("audio_codec"),
             quality=data.get("quality"),

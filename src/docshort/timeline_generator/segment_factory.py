@@ -164,8 +164,7 @@ class SegmentFactory:
             )
         except Exception as exc:
             raise TimelineGeneratorInternalError(
-                f"Unexpected error creating Scene during segment "
-                f"population: {exc}",
+                f"Unexpected error creating Scene during segment population: {exc}",
                 stage=_STAGE,
             ) from exc
 

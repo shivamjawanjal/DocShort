@@ -1,9 +1,9 @@
 # DocShort AI — Current Project State
 
-**Version:** 0.51.0
-**Sprint:** 7
-**Milestone:** TASK-030 M5 — Export Production Hardening — COMPLETE
-**TASK-030 — COMPLETE**
+**Version:** 0.2.0
+**Sprint:** 9
+**Milestone:** TASK-040 Readiness Audit — COMPLETE
+**TASK-030, TASK-031, TASK-032 M1, TASK-035, TASK-036, TASK-037, TASK-038 M1-M5, TASK-039, TASK-040 — COMPLETE**
 
 ## Completed
 
@@ -42,7 +42,8 @@
   - Milestone 2: Generator cache integration (ScriptGenerator, ScenePlanner, TimelineGenerator; 127 integration tests)
 - TASK-018: AI Director — Milestone 1, 2 (4 source modules, 328 tests)
   - Milestone 1: Public API & Architecture (AIDirector skeleton, exception hierarchy, immutable models, validate_director_request)
-  - Milestone 2: Full Orchestration Pipeline (ScriptGenerator→ScenePlanner→TimelineGenerator, progress 0→20→50→80→100, cancellation, exception chaining, metadata deep-copy, determinism, 53 new tests)
+  - Milestone 2: Full Orchestration Pipeline (ScriptGeneratorâ†’ScenePlannerâ†’TimelineGenerator, progress 0â†’20â†’50â†’80â†’100, cancellation, exception chaining, metadata deep-copy, determinism, 53 new tests)
+- TASK-019: Script Generator — 10 source modules, 873 tests (script_generator/ with provider protocol, OpenAI/Ollama/Gemini providers, generation prompts, data models)
 - TASK-017: Workflow Engine — Milestone 1, 2, 3 & 4 (4 source modules, 569 tests)
   - Milestone 1: Public API & Architecture (WorkflowEngine skeleton, exception hierarchy, immutable models, validate_workflow_request)
   - Milestone 2: Orchestration Pipeline (state transitions, VALIDATION/AI_DIRECTOR/FINALIZING stages, progress reporting, cancellation, result aggregation, WorkflowSummary)
@@ -87,84 +88,112 @@
 
 ## Current Task
 
-TASK-030 — COMPLETE. All 5 milestones (M1–M5) delivered for the FFmpeg Encoder Engine & Exporter Pipeline.
+TASK-038 M1 — COMPLETE. Compositor wired into renderer-cli pipeline, replacing black frames with per-scene colored background output.
 
-M5 (Export Production Hardening): Drop safety (`Drop` impl on `Exporter` ensures temp file cleanup), configurable timeout (default 300s, `RenderError::Timeout` on exceed), Criterion benchmarks (7 benchmark groups), stress tests (10K-frame API surface, repeated create/drop, parallel exports), concurrency tests (8 simultaneous exporters), architecture compliance (20+ prohibited pattern checks across all source files), determinism tests for sidecar content. 96 new tests added. **TASK-030 COMPLETE.**
+`cmd_generate()` function with:
+- LLM provider auto-detection (OPENAI_API_KEY â†’ OpenAIProvider â†’ Ollama â†’ Gemini â†’ error)
+- `WorkflowEngine.execute()` dispatch (never directly invokes downstream modules)
+- Progress callback with real-time status updates
+- SIGINT handler (exit code 130)
+- JSON or human-readable output
+- Full error handling with exit codes (0, 1, 2, 3, 130)
+
+11 tests covering: help text, error paths (missing prompt, missing LLM provider), successful generation (JSON, human, custom args, provider from env), workflow failure, cancellation (SIGINT, cancelled flag).
+
+## Previously Completed
+
+- TASK-030: FFmpeg Encoder Engine & Exporter Pipeline — M1-M5. Drop safety, configurable timeout, benchmarks, stress/concurrency, architecture compliance. 351 total tests.
+- TASK-031: Integration Testing Framework — IPC schema contract, pipeline seam tests, cross-layer integration.
+- TASK-035: Remote asset resolution, Asset workflow integration, Pexels provider, Plugin registration.
+- TASK-036: Multi-provider asset orchestration — AssetSearchService, RankingEngine, pexels_adapter, concurrent search.
+- TASK-037: Multi-provider asset expansion — UnsplashProvider, PixabayProvider, metadata normalization, health tracking, fallback.
+- TASK-038 M1: Wire compositor into CLI pipeline — per-scene colored frames instead of black.
 
 ## Current Sprint
-Sprint 7
+Sprint 9
 
 Completed:
-✅ TASK-020 Scene Planner (Milestones 3A, 3B, 4)
-✅ TASK-014 Cache System (Milestones 1, 2)
-✅ TASK-018 AI Director (Milestones 1, 2)
-✅ TASK-017 Workflow Engine (Milestones 1, 2, 3, 4)
-✅ TASK-021 TTS / Narration (Milestones 1, 2, 3, 4)
-✅ TASK-022 Renderer Python Module (Milestones 1, 2, 3)
-✅ TASK-015 Plugin Manager (Milestones 1, 2, 3, 4)
-✅ TASK-016 Template Manager (Milestones 1, 2, 3, 4)
-✅ TASK-023 Renderer (Rust) — Milestone 1: Architecture & Subprocess Bridge
-✅ TASK-023 Renderer (Rust) — Milestone 2.1: Rust Core Infrastructure
-✅ TASK-023 Renderer (Rust) — Milestone 2.2: Timeline & Frame Scheduler
-✅ TASK-023 Renderer (Rust) — Milestone 2.3: Image Asset System
-✅ TASK-023 Renderer (Rust) — Milestone 2.4: Motion Engine
-✅ TASK-023 Renderer (Rust) — Milestone 2.5: IPC & CLI
-✅ TASK-023 Renderer (Rust) — Milestone 2.6: Production Hardening
-✅ TASK-023 Renderer (Rust) — Milestone 3.3: RendererManager Orchestration
-✅ TASK-023 Renderer (Rust) — Milestone 3.4: End-to-End Integration Tests
-✅ TASK-023 Renderer (Rust) — Milestone 3.5: Production Hardening
-✅ TASK-024 Motion Engine — Milestone 4.1: Preset Registry and Resolve
-✅ TASK-024 Motion Engine — Milestone 4.2: Compute Transform
-✅ TASK-024 Motion Engine — Milestone 4.3: Easing Application
-✅ TASK-024 Motion Engine — Milestone 4.4: Transform Composition (FROZEN v0.37.0)
-✅ TASK-024 Motion Engine — Milestone 4.5: Production Hardening (v0.38.0)
-✅ TASK-024.1 Post-M4.5 Maintainability Refactor (test module restructuring, dead dependency removal)
-✅ TASK-025.1A Cross-Crate AffineMatrix2D Extraction (shared matrix macro in renderer-core, API preserved)
-✅ TASK-025.1B Cross-Crate Validation Consolidation (shared validation utilities in renderer-core, 4 crates updated)
-✅ TASK-026.1 Effects Engine Production Hardening Phase 1 (centralized architecture tests, test module reorganization)
-✅ TASK-026 Effects Engine Production Hardening Phase 2 (determinism, stress, boundary, regression tests; color overlay bug fix)
-✅ TASK-027 Subtitle Engine M1 (SubtitleError, SubtitleValidator, expect/unwrap removal, dependency cleanup, 113 tests)
-✅ TASK-027 Subtitle Engine M2 (GlyphCache, LayoutCache, animation, configurable pill, 223 tests, 5 benchmarks)
-✅ TASK-027 Subtitle Engine M3 (SubtitleRenderContext, compositor integration, 82 tests, 11 benchmarks, 308 total)
-✅ TASK-028 Audio Engine M1 (Format types, FFmpeg subprocess, probe, 115 tests)
-✅ TASK-028 Audio Engine M2 (Trim, normalize, concat, 189 tests)
-✅ TASK-028 Audio Engine M3 (Gain, silence detection, resample, engine orchestration, 260 tests)
-✅ TASK-028 Audio Engine M4 (Mix, duck, fade, engine orchestration, 323 tests)
-✅ TASK-028 Audio Engine M5 (Stress, determinism, benchmarks, compliance, 392 tests)
-✅ TASK-029 FFmpeg Encoder Engine (Multi-codec, multi-container, validation, 255 tests)
-✅ TASK-030 M3 Exporter Integration Tests (7 test files, 59 integration tests)
-✅ TASK-030 M4 Pipeline & CLI Integration (Exporter wired into CLI, 19 pipeline tests)
-✅ TASK-030 M5 Export Production Hardening (Drop safety, timeout, benchmarks, stress/concurrency tests, architecture compliance)
-✅ **TASK-030 — COMPLETE**
+âœ… TASK-020 Scene Planner (Milestones 3A, 3B, 4)
+âœ… TASK-014 Cache System (Milestones 1, 2)
+âœ… TASK-018 AI Director (Milestones 1, 2)
+âœ… TASK-017 Workflow Engine (Milestones 1, 2, 3, 4)
+âœ… TASK-021 TTS / Narration (Milestones 1, 2, 3, 4)
+âœ… TASK-022 Renderer Python Module (Milestones 1, 2, 3)
+âœ… TASK-015 Plugin Manager (Milestones 1, 2, 3, 4)
+âœ… TASK-016 Template Manager (Milestones 1, 2, 3, 4)
+âœ… TASK-023 Renderer (Rust) — Milestone 1: Architecture & Subprocess Bridge
+âœ… TASK-023 Renderer (Rust) — Milestone 2.1: Rust Core Infrastructure
+âœ… TASK-023 Renderer (Rust) — Milestone 2.2: Timeline & Frame Scheduler
+âœ… TASK-023 Renderer (Rust) — Milestone 2.3: Image Asset System
+âœ… TASK-023 Renderer (Rust) — Milestone 2.4: Motion Engine
+âœ… TASK-023 Renderer (Rust) — Milestone 2.5: IPC & CLI
+âœ… TASK-023 Renderer (Rust) — Milestone 2.6: Production Hardening
+âœ… TASK-023 Renderer (Rust) — Milestone 3.3: RendererManager Orchestration
+âœ… TASK-023 Renderer (Rust) — Milestone 3.4: End-to-End Integration Tests
+âœ… TASK-023 Renderer (Rust) — Milestone 3.5: Production Hardening
+âœ… TASK-024 Motion Engine — Milestone 4.1: Preset Registry and Resolve
+âœ… TASK-024 Motion Engine — Milestone 4.2: Compute Transform
+âœ… TASK-024 Motion Engine — Milestone 4.3: Easing Application
+âœ… TASK-024 Motion Engine — Milestone 4.4: Transform Composition (FROZEN v0.37.0)
+âœ… TASK-024 Motion Engine — Milestone 4.5: Production Hardening (v0.38.0)
+âœ… TASK-024.1 Post-M4.5 Maintainability Refactor (test module restructuring, dead dependency removal)
+âœ… TASK-025.1A Cross-Crate AffineMatrix2D Extraction (shared matrix macro in renderer-core, API preserved)
+âœ… TASK-025.1B Cross-Crate Validation Consolidation (shared validation utilities in renderer-core, 4 crates updated)
+âœ… TASK-026.1 Effects Engine Production Hardening Phase 1 (centralized architecture tests, test module reorganization)
+âœ… TASK-026 Effects Engine Production Hardening Phase 2 (determinism, stress, boundary, regression tests; color overlay bug fix)
+âœ… TASK-027 Subtitle Engine M1 (SubtitleError, SubtitleValidator, expect/unwrap removal, dependency cleanup, 113 tests)
+âœ… TASK-027 Subtitle Engine M2 (GlyphCache, LayoutCache, animation, configurable pill, 223 tests, 5 benchmarks)
+âœ… TASK-027 Subtitle Engine M3 (SubtitleRenderContext, compositor integration, 82 tests, 11 benchmarks, 308 total)
+âœ… TASK-028 Audio Engine M1 (Format types, FFmpeg subprocess, probe, 115 tests)
+âœ… TASK-028 Audio Engine M2 (Trim, normalize, concat, 189 tests)
+âœ… TASK-028 Audio Engine M3 (Gain, silence detection, resample, engine orchestration, 260 tests)
+âœ… TASK-028 Audio Engine M4 (Mix, duck, fade, engine orchestration, 323 tests)
+âœ… TASK-028 Audio Engine M5 (Stress, determinism, benchmarks, compliance, 392 tests)
+âœ… TASK-029 FFmpeg Encoder Engine (Multi-codec, multi-container, validation, 255 tests)
+âœ… TASK-030 M3 Exporter Integration Tests (7 test files, 59 integration tests)
+âœ… TASK-030 M4 Pipeline & CLI Integration (Exporter wired into CLI, 19 pipeline tests)
+âœ… TASK-030 M5 Export Production Hardening (Drop safety, timeout, benchmarks, stress/concurrency tests, architecture compliance)
+âœ… **TASK-030 — COMPLETE**
+âœ… **TASK-031 — Integration Testing Framework — COMPLETE**
+âœ… **TASK-032 M1 — `generate` CLI Command — COMPLETE**
+âœ… **TASK-035 — Remote Asset Resolution & Provider Plugin Framework — COMPLETE**
+âœ… **TASK-036 — Multi-Provider Asset Orchestration — COMPLETE**
+âœ… **TASK-037 — Multi-Provider Asset Expansion — COMPLETE**
+âœ… **TASK-038 M1 — Wire Compositor into CLI Pipeline — COMPLETE**
 
 ## Next Tasks
 
 | Task | Module | Sprint | Priority | Dependencies |
 |---|---|---|---|---|
-| TASK-019 | Script Generator | Sprint 8 | High | TASK-018, TASK-013B |
+| TASK-041 | Music source + `MusicClip` producer (close L3) | Assets / Timeline Generator | High | TASK-040 |
+| TASK-042 | Debt hardening: 36 Python test failures, ruff D104 stubs, dead config, docs sync | Cross-cutting | High | TASK-040 |
+| TASK-043 | Release hardening: golden E2E test, telemetry, benchmark CI gate | Cross-cutting | Medium | TASK-041, TASK-042 |
 
 ## Platform Statistics
 
 | Metric | Value |
 |---|---|
-| Python source files | 143 |
-| Python source code | ~2.8 MB |
-| Python test files | 77 |
-| Python test code | ~2.5 MB |
-| Python tests | 9,131 |
-| Python test pass rate | 100% |
-| Rust source files | 86 (12 crates, 71+ source modules) |
+| Python source files | ~160+ |
+| Python test files | 128 |
+| Python tests | 9,385 (9,384 passed + 1 skipped; 0 failures) |
+| Python test pass rate | 100% of run (1 skipped: optional-dep guard) |
+| Rust source files | 12 crates (renderer-core, cli, timeline, image, motion, camera, compositor, effects, subtitle, audio, encoder, exporter) |
 | Rust tests | ~3,300 + doc-tests + benchmarks |
 | Rust test pass rate | 100% |
-| Lint (ruff) | All checks passed |
+| Lint (ruff) | All checks passed (TASK-042 removed the 4 empty stub packages; root `__init__.py` docstring added) |
 | Lint (clippy) | All checks passed |
 | Format (rustfmt) | All formatted |
 | Type check (mypy --strict) | 0 errors |
-| Language | Python 3.10+ / Rust 2021 |
+| Architecture health | 8.0/10 (TASK-040 audit); 88/100 (CTO Audit v1) |
+| Language | Python 3.10+ / Rust 2021 edition |
+| Modules | 24 defined, 21 active Python module directories + 12 Rust crates |
 
 ## Known Issues
 
 - FFmpeg pipe encoding error on Windows (exit code -22, "The pipe has been ended.") — tests handle gracefully
+- `narration/providers/kokoro_provider.py` requires `numpy` (optional dependency); `test_narration_kokoro_provider.py` requires `--ignore` in this environment
+- Music (L3): no music source or `MusicClip` producer anywhere — only missing PRD feature (TASK-041)
+- Config surface has unwired sections (`render.*`, `cache.*`, `ai.api_endpoint`/`max_retries`/`timeout_seconds`, `assets.search.*`, `assets.stock_sources`/`stock_source_config`/`max_resolution`/`fallback_to_sd`/`supported_mime_types`, `project.output_dir`) — spec-declared, zero consumers, classified in TASK-042 report
 
 ## Blocked
 

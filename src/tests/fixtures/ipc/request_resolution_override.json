@@ -1,0 +1,10 @@
+{
+  "input_path": "/project/test.aitl",
+  "options": {
+    "resolution": {
+      "height": 720,
+      "width": 1280
+    }
+  },
+  "output_path": "/output/test.mp4"
+}

@@ -1,7 +1,8 @@
 # DocShort AI — Data Flow Architecture
 
-**Version 1.0**
-**Date:** 2026-07-12
+**Version 1.1**
+**Date:** 2026-07-27
+**Changes:** ADR-004 — FFmpeg subprocess replaces C++ FFI as canonical media backend
 
 ---
 
@@ -175,8 +176,8 @@ Stage 5: Render (Rust)
             → Composite all video tracks (Camera Engine)
             → Apply effects (Effects Engine)
             → Render captions (Subtitle Engine)
-            → Mix audio with ducking (Audio Engine via C++)
-            → Encode frame (FFmpeg Engine via C++)
+            → Mix audio with ducking (Audio Engine via FFmpeg subprocess)
+            → Encode frame (FFmpeg Engine via FFmpeg subprocess)
             → Mux to MP4 (Exporter)
 ```
 
@@ -471,13 +472,13 @@ Module detects error
 │                                    ║  ┌──────────────┐    ║  ┌──────┐  │
 │                                    ║  │  Subtitle    │    ║  │Audio │  │
 │                                    ║  │  Engine      │    ║  │Engine│  │
-│                                    ║  └──────┬───────┘    ║  │(C++) │  │
+│                                    ║  └──────┬───────┘    ║  │(Rust) │  │
 │                                    ║         │            ║  └──┬───┘  │
 │                                    ║         ▼            ║     │      │
 │                                    ║  ┌──────────────────┐║     │      │
 │                                    ║  │   Exporter       │║◄────┘      │
 │                                    ║  │ ┌──────────────┐ │║            │
-│                                    ║  │ │FFmpeg (C++)  │ │║            │
+│                                    ║  │ │FFmpeg (Rust)  │ │║            │
 │                                    ║  │ └──────────────┘ │║            │
 │                                    ║  └────────┬─────────┘║            │
 │                                    ╚═══════════╪═══════════╝            │

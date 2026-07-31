@@ -63,6 +63,39 @@ class _StockSources(BaseModel):
     )
 
 
+class AssetSearchConfig(BaseModel):
+    """Configuration for the multi-provider asset search service."""
+
+    provider_priority: list[str] = Field(
+        default=["pexels", "unsplash", "pixabay", "ai_image"],
+        description="Ordered list of provider names for search priority",
+    )
+    max_workers: int = Field(default=4, ge=1, le=16, description="Max concurrent provider searches")
+    timeout_seconds: int = Field(
+        default=30, ge=5, le=120, description="Per-provider search timeout"
+    )
+    max_assets: int = Field(
+        default=50, ge=1, le=200, description="Max assets to return from a search"
+    )
+    cache_ttl_seconds: int = Field(
+        default=300, ge=0, le=86400, description="TTL for cached search results (0 = no cache)"
+    )
+    ranking_weights: dict[str, float] = Field(
+        default_factory=lambda: {
+            "keyword_relevance": 0.30,
+            "resolution": 0.10,
+            "aspect_ratio": 0.10,
+            "orientation": 0.10,
+            "duration": 0.10,
+            "popularity": 0.10,
+            "quality": 0.10,
+            "freshness": 0.05,
+            "license": 0.05,
+        },
+        description="Ranking weight configuration",
+    )
+
+
 class AssetConfig(BaseModel):
     """Settings for asset sourcing and management."""
 
@@ -95,6 +128,7 @@ class AssetConfig(BaseModel):
         le=10240,
         description="Maximum file size in megabytes for allowed imports",
     )
+    search: AssetSearchConfig = Field(default_factory=AssetSearchConfig)
     strict_mime_check: bool = Field(
         default=True,
         description=(

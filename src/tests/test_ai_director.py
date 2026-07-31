@@ -911,7 +911,7 @@ class TestAIDirectorDependencyValidation:
         """None script_generator raises AIDirectorValidationError."""
         with pytest.raises(AIDirectorValidationError):
             AIDirector(
-                script_generator=None,
+                script_generator=None,  # type: ignore[arg-type]
                 scene_planner=_mock_scene_planner(),
                 timeline_generator=_mock_timeline_generator(),
             )
@@ -921,7 +921,7 @@ class TestAIDirectorDependencyValidation:
         with pytest.raises(AIDirectorValidationError):
             AIDirector(
                 script_generator=_mock_script_generator(),
-                scene_planner=None,
+                scene_planner=None,  # type: ignore[arg-type]
                 timeline_generator=_mock_timeline_generator(),
             )
 
@@ -931,23 +931,23 @@ class TestAIDirectorDependencyValidation:
             AIDirector(
                 script_generator=_mock_script_generator(),
                 scene_planner=_mock_scene_planner(),
-                timeline_generator=None,
+                timeline_generator=None,  # type: ignore[arg-type]
             )
 
     def test_all_none_raises(self) -> None:
         """All None dependencies raises AIDirectorValidationError."""
         with pytest.raises(AIDirectorValidationError):
             AIDirector(
-                script_generator=None,
-                scene_planner=None,
-                timeline_generator=None,
+                script_generator=None,  # type: ignore[arg-type]
+                scene_planner=None,  # type: ignore[arg-type]
+                timeline_generator=None,  # type: ignore[arg-type]
             )
 
     def test_error_stage_initialization(self) -> None:
         """Dependency validation error has stage='initialization'."""
         try:
             AIDirector(
-                script_generator=None,
+                script_generator=None,  # type: ignore[arg-type]
                 scene_planner=_mock_scene_planner(),
                 timeline_generator=_mock_timeline_generator(),
             )

@@ -19,6 +19,7 @@ from docshort.config.manager import ConfigManager
 from docshort.config.models import (
     AIConfig,
     AssetConfig,
+    AssetSearchConfig,
     CacheConfig,
     Config,
     LoggingConfig,
@@ -30,6 +31,7 @@ from docshort.config.schema import validate_and_build, validate_partial
 __all__ = [
     "AIConfig",
     "AssetConfig",
+    "AssetSearchConfig",
     "CacheConfig",
     "Config",
     "ConfigError",

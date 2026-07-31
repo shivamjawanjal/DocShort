@@ -24,8 +24,8 @@ What other approaches have you considered?
 - [ ] Timeline Generator
 - [ ] AITL / Schema
 - [ ] Renderer (Rust)
-- [ ] Audio Engine (C++)
-- [ ] FFmpeg Engine (C++)
+- [ ] Audio Engine (Rust, FFmpeg subprocess)
+- [ ] FFmpeg Engine (Rust, FFmpeg subprocess)
 - [ ] Plugin System
 - [ ] Build / CI
 - [ ] Documentation

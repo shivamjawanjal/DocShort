@@ -114,6 +114,9 @@ impl AudioEncoder {
             cmd.arg(flag);
         }
 
+        // `-y`: the exporter writes into a pre-created NamedTempFile and
+        // FFmpeg refuses to overwrite without it, killing the stdin pipe.
+        cmd.arg("-y");
         cmd.arg(output_path);
 
         let child = cmd.spawn().map_err(|e| RenderError::Ffmpeg {

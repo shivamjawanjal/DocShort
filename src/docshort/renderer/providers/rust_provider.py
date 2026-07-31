@@ -709,15 +709,7 @@ class RustRendererProvider:
         """
         ipc_options: IpcRequestOptions | None = None
         if request.options is not None:
-            ipc_options = IpcRequestOptions(
-                fps=request.options.get("fps"),
-                resolution_width=request.options.get("resolution_width"),
-                resolution_height=request.options.get("resolution_height"),
-                video_codec=request.options.get("video_codec"),
-                audio_codec=request.options.get("audio_codec"),
-                quality=request.options.get("quality"),
-                threads=request.options.get("threads"),
-            )
+            ipc_options = IpcRequestOptions.from_dict(request.options)
 
         return IpcRequest(
             input_path=request.input_path,

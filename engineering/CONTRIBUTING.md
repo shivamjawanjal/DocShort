@@ -44,8 +44,8 @@ Before starting any implementation:
 | `camera` | Camera Engine |
 | `effects` | Effects Engine |
 | `subtitle` | Subtitle Engine |
-| `audio` | Audio Engine (C++) |
-| `ffmpeg` | FFmpeg Engine (C++) |
+| `audio` | Audio Engine (Rust, FFmpeg subprocess) |
+| `ffmpeg` | FFmpeg Engine (Rust, FFmpeg subprocess) |
 | `exporter` | Exporter |
 | `aitl` | AITL spec/schema |
 | `okf` | Open Knowledge Framework |

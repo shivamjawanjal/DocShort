@@ -1,0 +1,217 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://docshort.ai/schemas/ipc/v1",
+  "title": "DocShort IPC Protocol",
+  "description": "JSON Schema for the stdin/stdout IPC protocol between the DocShort Python orchestrator and Rust renderer binary. This is the single source of truth for the wire format.",
+
+  "$defs": {
+    "resolution": {
+      "type": "object",
+      "description": "Output resolution in pixels.",
+      "properties": {
+        "width": {
+          "type": "integer",
+          "description": "Width in pixels.",
+          "minimum": 1,
+          "examples": [1920]
+        },
+        "height": {
+          "type": "integer",
+          "description": "Height in pixels.",
+          "minimum": 1,
+          "examples": [1080]
+        }
+      },
+      "required": ["width", "height"],
+      "additionalProperties": false
+    },
+
+    "request_options": {
+      "type": "object",
+      "description": "Optional rendering parameters sent with an IPC request. All fields are optional — defaults are applied by the Rust renderer when a field is absent.",
+      "properties": {
+        "fps": {
+          "type": "integer",
+          "description": "Target frames per second.",
+          "minimum": 1,
+          "examples": [24, 30, 60]
+        },
+        "resolution": {
+          "$ref": "#/$defs/resolution",
+          "description": "Output resolution override."
+        },
+        "video_codec": {
+          "type": "string",
+          "description": "Video codec name.",
+          "examples": ["h264", "h265", "vp9", "av1"]
+        },
+        "audio_codec": {
+          "type": "string",
+          "description": "Audio codec name.",
+          "examples": ["aac", "opus", "mp3"]
+        },
+        "quality": {
+          "type": "string",
+          "description": "Quality preset.",
+          "examples": ["low", "medium", "high"]
+        },
+        "threads": {
+          "type": "integer",
+          "description": "Number of worker threads (0 = auto).",
+          "minimum": 0,
+          "examples": [0, 4, 8]
+        }
+      },
+      "additionalProperties": false
+    },
+
+    "metadata": {
+      "type": "object",
+      "description": "Free-form metadata returned in a successful render response. Contents vary by request. Only documented fields are listed — unknown fields are permitted.",
+      "properties": {
+        "schema": { "type": "string", "description": "AITL schema version." },
+        "scenes": { "type": "integer", "description": "Number of scenes rendered." },
+        "segments": { "type": "integer", "description": "Number of timeline segments." },
+        "total_frames": { "type": "integer", "description": "Total frames rendered." },
+        "fps": { "type": "integer", "description": "Frames per second used." },
+        "resolution": { "$ref": "#/$defs/resolution", "description": "Output resolution used." },
+        "video_codec": { "type": "string", "description": "Video codec used." },
+        "audio_codec": { "type": "string", "description": "Audio codec used." },
+        "container": { "type": "string", "description": "Output container format." },
+        "file_size_bytes": { "type": "integer", "description": "Output file size in bytes." },
+        "warnings": { "type": "array", "items": { "type": "string" }, "description": "Non-fatal warnings." },
+        "stage_timings": { "type": "object", "description": "Per-stage timing breakdown." },
+        "export_duration_ms": { "type": "number", "description": "Total export duration in milliseconds." }
+      },
+      "additionalProperties": true
+    },
+
+    "request": {
+      "title": "IPC Request",
+      "description": "Render request sent from Python to Rust via stdin. Contains paths to the AITL project file and output destination, plus optional rendering options.",
+      "type": "object",
+      "properties": {
+        "input_path": {
+          "type": "string",
+          "description": "Absolute path to the input AITL JSON file.",
+          "minLength": 1,
+          "examples": ["/path/to/project.aitl"]
+        },
+        "output_path": {
+          "type": "string",
+          "description": "Absolute path for the output MP4 file.",
+          "minLength": 1,
+          "examples": ["/path/to/output.mp4"]
+        },
+        "options": {
+          "$ref": "#/$defs/request_options"
+        }
+      },
+      "required": ["input_path", "output_path"],
+      "additionalProperties": false
+    },
+
+    "progress": {
+      "title": "IPC Progress",
+      "description": "A single progress update emitted by the Rust renderer during pipeline execution. One JSON object per stdout line.",
+      "type": "object",
+      "properties": {
+        "stage": {
+          "type": "string",
+          "description": "Current pipeline stage name.",
+          "enum": ["parse", "assets", "schedule", "render", "encode", "mux", "verify", "export", "sidecar", "report"]
+        },
+        "current": {
+          "type": "integer",
+          "description": "Current progress counter (e.g. frames completed).",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "description": "Total items for this stage (e.g. total frames).",
+          "minimum": 0
+        }
+      },
+      "required": ["stage", "current", "total"],
+      "additionalProperties": false
+    },
+
+    "success_response": {
+      "title": "IPC Success Response",
+      "description": "Successful render result. Written as the final stdout line by the Rust renderer on success.",
+      "type": "object",
+      "properties": {
+        "success": {
+          "type": "boolean",
+          "const": true,
+          "description": "Always true for success responses."
+        },
+        "output_path": {
+          "type": "string",
+          "description": "Path to the rendered output file.",
+          "minLength": 1
+        },
+        "duration_seconds": {
+          "type": "number",
+          "description": "Wall-clock rendering duration in seconds.",
+          "minimum": 0
+        },
+        "total_frames": {
+          "type": "integer",
+          "description": "Total number of frames rendered.",
+          "minimum": 0
+        },
+        "metadata": {
+          "$ref": "#/$defs/metadata"
+        }
+      },
+      "required": ["success", "output_path", "duration_seconds", "total_frames"],
+      "additionalProperties": false
+    },
+
+    "error_response": {
+      "title": "IPC Error Response",
+      "description": "Failed render result. Written as the final stdout line by the Rust renderer on failure.",
+      "type": "object",
+      "properties": {
+        "success": {
+          "type": "boolean",
+          "const": false,
+          "description": "Always false for error responses."
+        },
+        "error": {
+          "type": "object",
+          "description": "Error details.",
+          "properties": {
+            "message": {
+              "type": "string",
+              "description": "Human-readable error description.",
+              "minLength": 1
+            },
+            "stage": {
+              "type": "string",
+              "description": "Pipeline stage where the error occurred.",
+              "minLength": 1
+            },
+            "cause": {
+              "type": "string",
+              "description": "Optional underlying cause description."
+            }
+          },
+          "required": ["message", "stage"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["success", "error"],
+      "additionalProperties": false
+    }
+  },
+
+  "description": "This schema defines 4 IPC message types. Individual messages are validated against their specific type — see $defs/request, $defs/progress, $defs/success_response, $defs/error_response.",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/progress" },
+    { "$ref": "#/$defs/success_response" },
+    { "$ref": "#/$defs/error_response" }
+  ]
+}

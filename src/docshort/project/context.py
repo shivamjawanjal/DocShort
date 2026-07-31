@@ -153,9 +153,7 @@ class ProjectContext:
 
     # ── Asset management ─────────────────────────────────────────────────
 
-    def register_asset(
-        self, relative_path: str, source_uri: str | None = None
-    ) -> None:
+    def register_asset(self, relative_path: str, source_uri: str | None = None) -> None:
         """Register an asset in the project index.
 
         The file at *relative_path* must exist and its SHA-256 hash is

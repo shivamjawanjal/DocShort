@@ -777,15 +777,6 @@ class TestArchitectureSeparation:
         content = TestNoForbiddenImports._read_source("docshort.script_generator.llm_provider")
         assert not TestNoForbiddenImports._has_import_statement(content, "response_parser")
 
-    def test_llm_provider_and_script_generator_provider_separate(self) -> None:
-        """LLMProvider and ScriptGeneratorProvider must be distinct protocols."""
-        assert (
-            LLMProvider
-            is not __import__(
-                "docshort.script_generator.provider", fromlist=["ScriptGeneratorProvider"]
-            ).ScriptGeneratorProvider
-        )
-
     def test_provider_does_not_return_script_generation_result(self) -> None:
         """LLMProvider.generate() must return str, not ScriptGenerationResult."""
         sig = __import__("inspect").signature(LLMProvider.generate)

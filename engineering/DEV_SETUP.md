@@ -6,9 +6,7 @@
 |---|---|---|
 | Python | 3.11+ | `python --version` |
 | Rust | 1.75+ | `rustc --version` |
-| CMake | 3.20+ | `cmake --version` |
-| FFmpeg libraries | 6.0+ | `pkg-config --modversion libavcodec` (Linux) |
-| C++ compiler | GCC 12+ / MSVC 2022+ / Clang 16+ | `g++ --version` |
+| FFmpeg | 5.0+ (external binary) | `ffmpeg -version` |
 
 ## Setup
 
@@ -38,14 +36,7 @@ cargo build --release
 cd ..
 ```
 
-### 4. C++ Engines
-
-```bash
-cmake -B build -S .
-cmake --build build
-```
-
-### 5. Verify
+### 4. Verify
 
 ```bash
 # Verify configuration system loads and validates
@@ -64,7 +55,7 @@ Workspace file at `.vscode/docshort.code-workspace` (create if missing).
 Recommended extensions:
 - Python: `charliermarsh.ruff`, `ms-python.mypy`
 - Rust: `rust-lang.rust-analyzer`
-- C++: `ms-vscode.cpptools`, `xaver.clang-format`
+- C++: *(optional, for stub code only)* `ms-vscode.cpptools`, `xaver.clang-format`
 
 ### PyCharm / IntelliJ
 

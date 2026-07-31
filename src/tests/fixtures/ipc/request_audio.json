@@ -1,0 +1,8 @@
+{
+  "input_path": "/project/test.aitl",
+  "options": {
+    "audio_codec": "opus",
+    "video_codec": "h264"
+  },
+  "output_path": "/output/test.mp4"
+}

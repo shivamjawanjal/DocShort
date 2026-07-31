@@ -1,0 +1,12 @@
+[plugin]
+id = "unsplash-provider"
+name = "Unsplash Asset Provider"
+version = "1.0.0"
+author = "DocShort Team"
+description = "Discovers image assets via the Unsplash REST API"
+entry_point = "docshort.assets.sources.unsplash:UnsplashProvider"
+api_version = ">=1.0.0"
+
+capabilities = ["asset_loader"]
+
+tags = ["unsplash", "stock", "assets", "images"]

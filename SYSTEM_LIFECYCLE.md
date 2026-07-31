@@ -293,13 +293,13 @@ Binary invoked: renderer --input final.aitl.json --output output.mp4
     ├── 2. Read AITL JSON file into memory
     ├── 3. Parse AITL into Rust structs (serde deserialize)
     ├── 4. Validate AITL structs (semantic checks not in JSON schema)
-    ├── 5. Initialize C++ engines:
-    │       ├── Load audio-engine shared library (LoadLibrary / dlopen)
-    │       ├── audio_engine_create(sample_rate, channels)
-    │       ├── Load ffmpeg-engine shared library
-    │       ├── video_encoder_create(width, height, fps, &config)
-    │       ├── audio_encoder_create(sample_rate, channels, &config)
-    │       └── muxer_create(output_path, &video_cfg, &audio_cfg)
+    ├── 5. Discover FFmpeg binary (which crate, cached path)
+    │       ├── ffmpeg_path() → PathBuf
+    │       ├── Verify: ffmpeg -version
+    │       └── Initialize audio_mixer: AudioMixer::new()
+    │           video_encoder: VideoEncoder::new(config, path)
+    │           audio_encoder: AudioEncoder::new(config, path)
+    │           muxer: Muxer (static methods)
     ├── 6. Resolve all asset references (AssetCache)
     ├── 7. Log renderer initialized
     └── 8. Begin frame loop
@@ -458,17 +458,18 @@ Rust Renderer (main thread):
     │   │   ├── Thread 4: compositing sub-region B
     │   │   └── ...
     │   │
-    │   └── Encode frame (C++ call, single-threaded)
+    │   └── Encode frame (FFmpeg subprocess)
     │
     └── Audio mixing + muxing (single-threaded)
 ```
 
-### 8.3 C++ Thread Model
+### 8.3 FFmpeg Subprocess Thread Model
 
 ```
 Audio Engine / FFmpeg Engine:
-    ├── Called synchronously from Rust (blocking call)
-    ├── No internal threads
+    ├── Called via std::process::Command (subprocess spawn)
+    ├── Blocking call (waits for FFmpeg to complete)
+    ├── No internal threads in Rust
     └── FFmpeg may spawn internal threads for codec operations
         (managed by FFmpeg internally, no DocShort intervention)
 ```
@@ -483,9 +484,9 @@ Audio Engine / FFmpeg Engine:
 | Downloaded assets | Eviction | CacheManager LRU eviction, or `cache clean` |
 | LLM API connections | After each call | Connection pool close (httpx/requests) |
 | Rust subprocess | On pipeline end | SIGTERM → wait → SIGKILL if timeout |
-| C++ shared libraries | On render end | FreeLibrary / dlclose |
-| FFmpeg codec contexts | On encoder destroy | AVCodecContext free |
-| Audio buffers | After mix | audio_engine_free_buffer |
+| FFmpeg subprocess | On process end | Stdin drop → wait for exit |
+| FFmpeg codec contexts | On encoder finish | FFmpeg process cleanup (automatic) |
+| Audio temp files | After mix | TempDir drop (automatic) |
 | Log file handles | On shutdown | Logger.close() |
 | Timeline Engine | On project close | Auto-save if dirty, flush event listeners |
 | Project directory | `docshort cache clean` or manual | User-controlled |

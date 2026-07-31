@@ -40,4 +40,4 @@ jobs:
           name: docshort-${{ matrix.target }}
           path: |
             dist/
-            renderer/target/${{ matrix.target }}/release/renderer*
+            renderer/target/${{ matrix.target }}/release/docshort-renderer*

@@ -30,6 +30,5 @@ We will acknowledge receipt within 48 hours and provide a timeline for resolutio
 
 - No secrets in the repository. API keys are loaded from config files or environment variables.
 - All dependencies are pinned to specific versions in `pyproject.toml` and `Cargo.toml`.
-- The Rust renderer uses safe Rust except for documented FFI calls to C++ libraries.
-- C++ code follows RAII patterns — no manual memory management outside of documented FFI boundaries.
+- The Rust renderer uses safe Rust with no `unsafe` code in production — FFmpeg operations use subprocesses, not FFI.
 - AITL documents are validated against a schema before any processing.

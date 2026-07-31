@@ -8,13 +8,11 @@ Target: 80+ passing tests.
 from __future__ import annotations
 
 import json
-import os
-import re
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
-import yaml
 
 from docshort.assets import (
     Asset,
@@ -24,39 +22,37 @@ from docshort.assets import (
     AssetManager,
     AssetNotFoundError,
     AssetPermissionError,
+    AssetRegistry,
     AssetResolutionError,
     AssetSecurityError,
     AssetSizeError,
     AssetStateError,
+    AssetStatus,
+    AssetType,
     AssetTypeError,
     AssetURIError,
     AssetValidationError,
-    AssetValidationReport,
-    AssetRegistry,
-    AssetStatus,
-    AssetType,
     OwnerType,
     ResolverRegistry,
-    compute_sha256,
     compute_content_hash,
-    verify_checksum,
+    compute_sha256,
+    validate_max_file_size,
     validate_mime_type,
     validate_source_uri,
     validate_uri_scheme,
     validate_uri_security,
-    validate_max_file_size,
+    verify_checksum,
 )
-from docshort.assets.resolver import LocalResolver, RemoteResolver, create_default_registry
 from docshort.assets.types import (
     ASSET_TYPE_DIRS,
     BLOCKED_EXTENSIONS,
     EXTENSION_TO_TYPE,
     VALID_TRANSITIONS,
 )
+from docshort.cache import compute_cache_key
 from docshort.config.models import AssetConfig
-from docshort.project import ProjectManager, ProjectContext
-from docshort.project.exceptions import ProjectError, ProjectPermissionError
-
+from docshort.project import ProjectContext, ProjectManager
+from docshort.project.exceptions import ProjectError
 
 # ══════════════════════════════════════════════════════════════════════════
 # Fixtures
@@ -361,6 +357,7 @@ class TestChecksum:
 
     def test_compute_sha256_matches_expected(self, tmp_path: Path) -> None:
         import hashlib
+
         f = tmp_path / "test.bin"
         content = b"test content"
         f.write_bytes(content)
@@ -506,7 +503,9 @@ class TestLocalResolver:
     """Tests for the local:// URI resolver."""
 
     def test_resolve_local_file(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         path = asset_manager.resolve_asset(uri)
@@ -520,9 +519,193 @@ class TestLocalResolver:
 class TestRemoteResolver:
     """Tests for the remote:// URI resolver."""
 
-    def test_resolve_remote_not_implemented(self, asset_manager: AssetManager) -> None:
+    # ── URI validation ──────────────────────────────────────────────────
+
+    def test_rejects_empty_url(self, asset_manager: AssetManager) -> None:
+        with pytest.raises(AssetResolutionError):
+            asset_manager.resolve_asset("remote://")
+
+    def test_rejects_http(self, asset_manager: AssetManager) -> None:
+        with pytest.raises(AssetSecurityError):
+            asset_manager.resolve_asset("remote://http://example.com/v.mp4")
+
+    def test_rejects_bare_host(self, asset_manager: AssetManager) -> None:
+        """URLs without an https:// scheme are rejected."""
         with pytest.raises(AssetResolutionError):
             asset_manager.resolve_asset("remote://cdn.example.com/video.mp4")
+
+    # ── Cache hit ───────────────────────────────────────────────────────
+
+    def test_cache_hit_returns_cached_path(self, tmp_path: Path) -> None:
+        """A cache hit returns the stored path without downloading."""
+        from docshort.project import ProjectManager
+
+        pm = ProjectManager(engine_version="0.1.0", project_schema_version="1.0.0")
+        project_root = tmp_path / "test_project"
+        ctx = pm.create_project("Test", project_root)
+        cfg = AssetConfig()
+
+        from docshort.assets.manager import AssetManager
+
+        man = AssetManager(ctx, cfg)
+
+        # Grab the RemoteResolver and inject a cache pre-populated with a file
+        resolvers = man._resolvers  # type: ignore[attr-defined]
+        remote_resolver = resolvers.get("remote")
+        assert remote_resolver is not None
+
+        cached_file = tmp_path / "cached_video.mp4"
+        cached_file.write_bytes(b"cached content")
+        cache_key = compute_cache_key("https://example.com/video.mp4", namespace="remote")
+        remote_resolver._cache.put(cache_key, str(cached_file))  # type: ignore[attr-defined]
+
+        result = man.resolve_asset("remote://https://example.com/video.mp4")
+        assert result == cached_file
+
+    # ── Cache miss + download ───────────────────────────────────────────
+
+    def test_download_and_cache(
+        self,
+        tmp_path: Path,
+        asset_config: AssetConfig,
+    ) -> None:
+        """A cache miss downloads the file, caches the path, and returns it."""
+        from docshort.project import ProjectManager
+
+        pm = ProjectManager(engine_version="0.1.0", project_schema_version="1.0.0")
+        project_root = tmp_path / "test_project"
+        ctx = pm.create_project("Test", project_root)
+
+        from docshort.assets.manager import AssetManager
+
+        man = AssetManager(ctx, asset_config)
+
+        response_data = b"fake video content"
+        mock_resp = _make_mock_response(200, response_data)
+
+        url = "https://cdn.example.com/video.mp4"
+        remote_uri = f"remote://{url}"
+
+        with patch("docshort.assets.resolver.urlopen", return_value=mock_resp):
+            result = man.resolve_asset(remote_uri)
+
+        assert result.exists()
+        assert result.read_bytes() == response_data
+        # File lives under assets/remote/
+        assert "assets" in str(result)
+        assert "remote" in str(result)
+
+    def test_download_from_disk_on_cache_miss(self, tmp_path: Path) -> None:
+        """If the file already exists on disk (prior session), it is returned."""
+        from docshort.project import ProjectManager
+
+        pm = ProjectManager(engine_version="0.1.0", project_schema_version="1.0.0")
+        project_root = tmp_path / "test_project"
+        ctx = pm.create_project("Test", project_root)
+
+        from docshort.assets.manager import AssetManager
+
+        man = AssetManager(ctx, AssetConfig())
+
+        # Place a file at the deterministic disk location
+        cache_key = compute_cache_key("https://example.com/persisted.mp4", namespace="remote")
+        remote_dir = ctx.project_root / "assets" / "remote"
+        remote_dir.mkdir(parents=True, exist_ok=True)
+        pre_existing = remote_dir / f"{cache_key}.mp4"
+        pre_existing.write_bytes(b"persisted content")
+
+        result = man.resolve_asset("remote://https://example.com/persisted.mp4")
+        assert result == pre_existing
+        assert result.read_bytes() == b"persisted content"
+
+    # ── HTTP error handling ─────────────────────────────────────────────
+
+    def test_download_http_error(self, tmp_path: Path) -> None:
+        """Non-200 HTTP responses raise AssetResolutionError."""
+        from docshort.project import ProjectManager
+
+        pm = ProjectManager(engine_version="0.1.0", project_schema_version="1.0.0")
+        project_root = tmp_path / "test_project"
+        ctx = pm.create_project("Test", project_root)
+
+        from docshort.assets.manager import AssetManager
+
+        man = AssetManager(ctx, AssetConfig())
+
+        mock_resp = _make_mock_response(404, b"")
+
+        with (
+            patch("docshort.assets.resolver.urlopen", return_value=mock_resp),
+            pytest.raises(AssetResolutionError, match="HTTP 404"),
+        ):
+            man.resolve_asset("remote://https://example.com/not_found.mp4")
+
+    def test_download_network_error(self, tmp_path: Path) -> None:
+        """Network errors (DNS, timeout) raise AssetResolutionError."""
+        from docshort.project import ProjectManager
+
+        pm = ProjectManager(engine_version="0.1.0", project_schema_version="1.0.0")
+        project_root = tmp_path / "test_project"
+        ctx = pm.create_project("Test", project_root)
+
+        from docshort.assets.manager import AssetManager
+
+        man = AssetManager(ctx, AssetConfig())
+
+        from urllib.error import URLError
+
+        with (
+            patch(
+                "docshort.assets.resolver.urlopen",
+                side_effect=URLError("connection refused"),
+            ),
+            pytest.raises(AssetResolutionError, match="Download failed"),
+        ):
+            man.resolve_asset("remote://https://example.com/unreachable.mp4")
+
+    # ── Deterministic keys ──────────────────────────────────────────────
+
+    def test_deterministic_cache_keys(self) -> None:
+        """Same URL always produces the same cache key."""
+        namespaced = "remote"
+        url = "https://example.com/same.mp4"
+        k1 = compute_cache_key(url, namespace=namespaced)
+        k2 = compute_cache_key(url, namespace=namespaced)
+        assert k1 == k2
+        assert len(k1) == 64
+
+    def test_different_urls_different_keys(self) -> None:
+        """Different URLs produce different cache keys."""
+        k1 = compute_cache_key("https://example.com/a.mp4", namespace="remote")
+        k2 = compute_cache_key("https://example.com/b.mp4", namespace="remote")
+        assert k1 != k2
+
+    # ── Security: HTTPS requirement (belt-and-suspenders) ───────────────
+
+    def test_https_enforced_by_validator_first(self, asset_manager: AssetManager) -> None:
+        """``validate_uri_security`` catches HTTP before the resolver runs."""
+        with pytest.raises(AssetSecurityError, match="HTTPS"):
+            asset_manager.resolve_asset("remote://http://evil.com/v.mp4")
+
+
+def _make_mock_response(status: int, body: bytes) -> object:
+    """Build a minimal mock ``http.client.HTTPResponse``-like object.
+
+    The mock supports ``.status`` and streaming ``.read()`` (returns
+    *body* in a single chunk then ``b""``).
+    """
+    import io
+    from unittest.mock import Mock
+
+    buf = io.BytesIO(body)
+
+    def read(chunksize: int = -1) -> bytes:
+        return buf.read(chunksize) if chunksize != -1 else buf.read()
+
+    resp = Mock(spec=["status", "read"])
+    resp.status = status
+    resp.read = read
+    return resp
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -691,7 +874,9 @@ class TestManagerRegistration:
     """Tests for AssetManager.register_asset()."""
 
     def test_register_local_asset(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -703,14 +888,18 @@ class TestManagerRegistration:
         assert asset.id is not None
 
     def test_register_creates_context_entry(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
         assert asset.uri.replace("local://", "") in asset_manager.context._metadata.assets
 
     def test_register_with_source_uri(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(
@@ -756,7 +945,9 @@ class TestManagerRemoval:
     """Tests for AssetManager.remove_asset()."""
 
     def test_remove_asset(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -764,7 +955,9 @@ class TestManagerRemoval:
         assert asset_manager.find_asset(asset.id) is None
 
     def test_remove_with_file_deletion(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -776,7 +969,9 @@ class TestManagerRemoval:
             asset_manager.remove_asset("nonexistent-id")
 
     def test_remove_in_use_raises(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -794,7 +989,9 @@ class TestManagerResolution:
     """Tests for AssetManager.resolve_asset()."""
 
     def test_resolve_local(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         path = asset_manager.resolve_asset(uri)
@@ -823,7 +1020,9 @@ class TestManagerLookup:
     """Tests for AssetManager.find_asset()."""
 
     def test_find_by_id(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -832,7 +1031,9 @@ class TestManagerLookup:
         assert found.id == asset.id
 
     def test_find_by_path(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -840,7 +1041,9 @@ class TestManagerLookup:
         assert found is not None
 
     def test_find_by_hash(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -860,7 +1063,9 @@ class TestManagerMetadata:
     """Tests for AssetManager.update_metadata()."""
 
     def test_update_tags(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -868,17 +1073,22 @@ class TestManagerMetadata:
         assert updated.tags == ["nature", "forest"]
 
     def test_update_metadata_dict(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
         updated = asset_manager.update_metadata(
-            asset.id, {"metadata": {"width": 1920, "height": 1080}},
+            asset.id,
+            {"metadata": {"width": 1920, "height": 1080}},
         )
         assert updated.metadata["width"] == 1920
 
     def test_update_references(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -886,7 +1096,9 @@ class TestManagerMetadata:
         assert "scene-001" in updated.references
 
     def test_update_increments_version(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -896,7 +1108,9 @@ class TestManagerMetadata:
         assert updated2.version == 3
 
     def test_update_immutable_field_raises(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -904,7 +1118,9 @@ class TestManagerMetadata:
             asset_manager.update_metadata(asset.id, {"checksum": "bad"})
 
     def test_update_unknown_field_raises(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -916,7 +1132,9 @@ class TestManagerMetadata:
             asset_manager.update_metadata("fake-id", {"tags": ["a"]})
 
     def test_update_status_valid_transition(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -924,7 +1142,9 @@ class TestManagerMetadata:
         assert updated.status == AssetStatus.IN_USE
 
     def test_update_status_invalid_transition(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -942,7 +1162,9 @@ class TestManagerValidation:
     """Tests for AssetManager.validate_asset()."""
 
     def test_validate_valid_asset(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -952,7 +1174,9 @@ class TestManagerValidation:
         assert report.checksum_valid is True
 
     def test_validate_missing_file(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -962,7 +1186,9 @@ class TestManagerValidation:
         assert report.file_exists is False
 
     def test_validate_corrupted_file(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -985,7 +1211,9 @@ class TestManagerListing:
     """Tests for AssetManager.list_assets()."""
 
     def test_list_all(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset_manager.register_asset(uri)
@@ -993,7 +1221,9 @@ class TestManagerListing:
         assert len(assets) >= 1
 
     def test_list_by_type(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset_manager.register_asset(uri)
@@ -1003,7 +1233,9 @@ class TestManagerListing:
             assert a.type == AssetType.IMAGE
 
     def test_list_by_status(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset_manager.register_asset(uri)
@@ -1024,7 +1256,10 @@ class TestManagerExport:
     """Tests for AssetManager.export_asset()."""
 
     def test_export_asset(
-        self, asset_manager: AssetManager, sample_image: Path, tmp_path: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
+        tmp_path: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -1047,14 +1282,18 @@ class TestManagerChecksum:
     """Tests for AssetManager.verify_asset_checksum()."""
 
     def test_verify_valid(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
         assert asset_manager.verify_asset_checksum(asset.id) is True
 
     def test_verify_corrupted(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -1063,7 +1302,9 @@ class TestManagerChecksum:
             asset_manager.verify_asset_checksum(asset.id)
 
     def test_verify_missing_file(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         uri = _to_uri(sample_image, asset_manager.context.project_root)
         asset = asset_manager.register_asset(uri)
@@ -1113,14 +1354,18 @@ class TestManagerDiscovery:
     """Tests for AssetManager.discover_assets()."""
 
     def test_discover_unregistered(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         # sample_image is on disk but not registered
         discovered = asset_manager.discover_assets()
         assert len(discovered) >= 1
 
     def test_discover_auto_register(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         discovered = asset_manager.discover_assets(auto_register=True)
         # The image should now be registered
@@ -1145,20 +1390,26 @@ class TestStateMachine:
         return am.register_asset(uri)
 
     def test_registered_to_ready(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         asset = self._register_asset(asset_manager, sample_image)
         assert asset.status == AssetStatus.READY
 
     def test_ready_to_in_use(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         asset = self._register_asset(asset_manager, sample_image)
         updated = asset_manager.update_metadata(asset.id, {"status": "in_use"})
         assert updated.status == AssetStatus.IN_USE
 
     def test_in_use_to_ready(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         asset = self._register_asset(asset_manager, sample_image)
         asset_manager.update_metadata(asset.id, {"status": "in_use"})
@@ -1166,14 +1417,18 @@ class TestStateMachine:
         assert updated.status == AssetStatus.READY
 
     def test_ready_to_archived(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         asset = self._register_asset(asset_manager, sample_image)
         updated = asset_manager.update_metadata(asset.id, {"status": "archived"})
         assert updated.status == AssetStatus.ARCHIVED
 
     def test_archived_to_ready(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         asset = self._register_asset(asset_manager, sample_image)
         asset_manager.update_metadata(asset.id, {"status": "archived"})
@@ -1181,7 +1436,9 @@ class TestStateMachine:
         assert updated.status == AssetStatus.READY
 
     def test_invalid_transition_registered_to_deleted(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         asset = self._register_asset(asset_manager, sample_image)
         # READY -> DOWNLOADING is invalid per §17.2
@@ -1189,7 +1446,9 @@ class TestStateMachine:
             asset_manager.update_metadata(asset.id, {"status": "downloading"})
 
     def test_invalid_transition_in_use_to_deleted(
-        self, asset_manager: AssetManager, sample_image: Path,
+        self,
+        asset_manager: AssetManager,
+        sample_image: Path,
     ) -> None:
         asset = self._register_asset(asset_manager, sample_image)
         asset_manager.update_metadata(asset.id, {"status": "in_use"})
@@ -1244,10 +1503,13 @@ class TestIntegration:
     """End-to-end integration tests."""
 
     def test_full_lifecycle(
-        self, project_manager: ProjectManager, tmp_path: Path,
+        self,
+        project_manager: ProjectManager,
+        tmp_path: Path,
     ) -> None:
         """Test the complete asset lifecycle: create project, register,
-        validate, update, export, remove."""
+        validate, update, export, remove.
+        """
         root = tmp_path / "lifecycle_project"
         ctx = project_manager.create_project("Lifecycle Test", root)
 
@@ -1297,7 +1559,9 @@ class TestIntegration:
         assert not img_path.exists()
 
     def test_asset_manager_close_hook(
-        self, project_manager: ProjectManager, tmp_path: Path,
+        self,
+        project_manager: ProjectManager,
+        tmp_path: Path,
     ) -> None:
         """AC-1: AssetManager registers as a close hook."""
         root = tmp_path / "hook_project"
@@ -1307,7 +1571,9 @@ class TestIntegration:
         assert "asset_manager" in hook_names
 
     def test_persistence_across_reopen(
-        self, project_manager: ProjectManager, tmp_path: Path,
+        self,
+        project_manager: ProjectManager,
+        tmp_path: Path,
     ) -> None:
         """Asset index persists across sessions."""
         root = tmp_path / "persist_project"
@@ -1332,7 +1598,9 @@ class TestIntegration:
         assert found is not None
 
     def test_asset_catchable_by_project_error(
-        self, project_manager: ProjectManager, tmp_path: Path,
+        self,
+        project_manager: ProjectManager,
+        tmp_path: Path,
     ) -> None:
         """AC-21: All Asset Manager errors catchable by ProjectError."""
         root = tmp_path / "error_project"
@@ -1347,7 +1615,9 @@ class TestIntegration:
             pytest.fail("AssetNotFoundError not catchable by ProjectError")
 
     def test_discovery_and_auto_register(
-        self, project_manager: ProjectManager, tmp_path: Path,
+        self,
+        project_manager: ProjectManager,
+        tmp_path: Path,
     ) -> None:
         """AC-15: discover_assets returns unregistered files."""
         root = tmp_path / "discover_project"

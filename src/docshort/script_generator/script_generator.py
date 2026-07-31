@@ -66,8 +66,8 @@ Exception Handling:
 
 Public API:
 
-    - ``ScriptGenerator`` — orchestration class implementing
-      ``ScriptGeneratorProvider`` protocol.
+    - ``ScriptGenerator`` — orchestration class that coordinates
+      ``PromptBuilder``, ``LLMProvider``, and ``ResponseParser``.
 """
 
 from __future__ import annotations
@@ -111,8 +111,8 @@ class ScriptGenerator:
     Coordinates ``PromptBuilder``, ``LLMProvider``, and
     ``ResponseParser`` into a single deterministic pipeline.
 
-    ``ScriptGenerator`` satisfies the ``ScriptGeneratorProvider``
-    protocol via structural subtyping.
+    ``ScriptGenerator`` accepts an ``LLMProvider`` instance that
+    satisfies the ``LLMProvider`` protocol via structural subtyping.
 
     This class has:
 

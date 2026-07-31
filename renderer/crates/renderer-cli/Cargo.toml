@@ -7,23 +7,35 @@ authors.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "renderer"
+name = "docshort-renderer"
 path = "src/main.rs"
 
+[lib]
+name = "renderer_cli"
+path = "src/lib.rs"
+
 [dependencies]
+renderer-compositor = { path = "../renderer-compositor" }
 renderer-core = { path = "../renderer-core" }
 renderer-timeline = { path = "../renderer-timeline" }
 renderer-exporter = { path = "../renderer-exporter" }
+renderer-image = { path = "../renderer-image" }
+renderer-camera = { path = "../renderer-camera" }
+renderer-effects = { path = "../renderer-effects" }
+renderer-subtitle = { path = "../renderer-subtitle" }
+renderer-motion = { path = "../renderer-motion" }
+renderer-audio = { path = "../renderer-audio" }
 clap.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 serde_json.workspace = true
 which.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
 criterion.workspace = true
 insta.workspace = true
+image.workspace = true
 
 [[bench]]
 name = "pipeline_benchmarks"

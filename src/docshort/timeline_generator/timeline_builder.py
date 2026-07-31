@@ -170,8 +170,7 @@ class TimelineBuilder:
         # -- Check validation result ----------------------------------------
         if not validation_result.valid:
             error_messages = [
-                f"{issue.rule}: {issue.message}"
-                for issue in validation_result.errors
+                f"{issue.rule}: {issue.message}" for issue in validation_result.errors
             ]
             raise TimelineGeneratorValidationError(
                 message=(
@@ -327,8 +326,7 @@ def _assemble_single_scene(
         raise
     except Exception as exc:
         raise TimelineGeneratorInternalError(
-            f"Unexpected error assembling scene "
-            f"'{getattr(scene_plan, 'id', '?')}': {exc}",
+            f"Unexpected error assembling scene '{getattr(scene_plan, 'id', '?')}': {exc}",
             stage=_STAGE,
         ) from exc
 
@@ -373,8 +371,7 @@ def _build_timeline(
             timeline.add_scene(scene)  # type: ignore[arg-type]
         except Exception as exc:
             raise TimelineGeneratorInternalError(
-                f"Failed to add scene '{getattr(scene, 'id', '?')}' "
-                f"to Timeline: {exc}",
+                f"Failed to add scene '{getattr(scene, 'id', '?')}' to Timeline: {exc}",
                 stage=_STAGE,
             ) from exc
 

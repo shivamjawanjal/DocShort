@@ -19,8 +19,12 @@ from docshort.project.exceptions import ProjectPermissionError
 logger = logging.getLogger("docshort.project.validator")
 
 MANDATORY_DIRS = [
-    "assets", "assets/stock", "assets/narration",
-    "assets/music", "timeline", "checkpoints",
+    "assets",
+    "assets/stock",
+    "assets/narration",
+    "assets/music",
+    "timeline",
+    "checkpoints",
 ]
 LAZY_DIRS = ["ai", "exports", "cache", "sessions", "logs"]
 
@@ -185,9 +189,7 @@ def verify_checksums(
     return report
 
 
-def validate_project(
-    project_root: Path, metadata: Any, strict: bool = False
-) -> ValidationReport:
+def validate_project(project_root: Path, metadata: Any, strict: bool = False) -> ValidationReport:
     """Complete project validation: structure + optional checksums.
 
     Args:

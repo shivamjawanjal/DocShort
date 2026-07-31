@@ -1,12 +1,12 @@
-"""Comprehensive tests for Script Generator Milestone 1 — Provider protocol.
+"""Tests for Script Generator Milestone 1 — Exports, errors, and module boundaries.
 
 Tests cover:
 
-    - Provider protocol structural conformance
-    - Protocol runtime checking (isinstance)
     - Public API exports
+    - Import path consistency
     - Exception hierarchy completeness
     - Module-level exports (__all__)
+    - No forbidden imports
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ from docshort.script_generator import (
     ScriptGenerationResult,
     ScriptGeneratorError,
     ScriptGeneratorInternalError,
-    ScriptGeneratorProvider,
     ScriptGeneratorProviderError,
     ScriptGeneratorValidationError,
     validate_script_generation_request,
@@ -53,9 +52,6 @@ from docshort.script_generator.models import (
 )
 from docshort.script_generator.models import (
     ScriptGenerationResult as DirectScriptGenerationResult,
-)
-from docshort.script_generator.provider import (
-    ScriptGeneratorProvider as DirectScriptGeneratorProvider,
 )
 from docshort.script_generator.validator import (
     validate_script_generation_request as direct_validate,
@@ -108,93 +104,6 @@ def _make_result(**overrides: object) -> ScriptGenerationResult:
 
 
 # ===================================================================
-# Provider protocol tests
-# ===================================================================
-
-
-class TestProviderProtocol:
-    """ScriptGeneratorProvider protocol tests."""
-
-    def test_protocol_is_runtime_checkable(self) -> None:
-        """Protocol must be usable with isinstance."""
-        assert isinstance(DirectScriptGeneratorProvider, type)
-
-    def test_protocol_has_generate_method(self) -> None:
-        """Protocol must define a generate method."""
-        assert hasattr(DirectScriptGeneratorProvider, "generate")
-
-    def test_conforming_class_satisfies_protocol(self) -> None:
-        """A class implementing generate() must satisfy the protocol."""
-
-        class MockProvider:
-            def generate(
-                self,
-                _request: ScriptGenerationRequest,
-            ) -> ScriptGenerationResult:
-                return ScriptGenerationResult(
-                    script=Script(title="mock"),
-                    provider="mock",
-                    model="mock-model",
-                )
-
-        provider = MockProvider()
-        assert isinstance(provider, DirectScriptGeneratorProvider)
-
-    def test_non_conforming_class_fails_protocol(self) -> None:
-        """A class without generate() must not satisfy the protocol."""
-
-        class NotAProvider:
-            pass
-
-        provider = NotAProvider()
-        assert not isinstance(provider, DirectScriptGeneratorProvider)
-
-    def test_wrong_signature_fails_protocol(self) -> None:
-        """A class without generate() must not satisfy the protocol.
-
-        Note: ``runtime_checkable`` Protocol only checks method existence,
-        not signature. A class with ``generate(self, x: int) -> int`` still
-        passes ``isinstance`` because ``generate`` exists. This test verifies
-        the negative case: a class without ``generate`` at all.
-        """
-
-        class WrongSig:
-            def not_generate(self) -> None:
-                pass
-
-        provider = WrongSig()
-        assert not isinstance(provider, DirectScriptGeneratorProvider)
-
-    def test_conforming_class_can_call_generate(self) -> None:
-        """A conforming provider must be callable via generate()."""
-
-        class SimpleProvider:
-            def generate(
-                self,
-                _request: ScriptGenerationRequest,
-            ) -> ScriptGenerationResult:
-                scenes = [SceneScript(title="Generated")]
-                script = Script(
-                    title="Generated Script",
-                    scenes=scenes,
-                    total_duration_seconds=10.0,
-                )
-                return ScriptGenerationResult(
-                    script=script,
-                    provider="simple",
-                    model="simple-model",
-                    generation_time_ms=100.0,
-                )
-
-        provider = SimpleProvider()
-        request = _make_request()
-        result = provider.generate(request)
-        assert isinstance(result, ScriptGenerationResult)
-        assert result.provider == "simple"
-        assert len(result.script.scenes) == 1
-
-
-# ===================================================================
 # Public API exports
 # ===================================================================
 
@@ -233,10 +142,6 @@ class TestPublicAPIExports:
     def test_script_generation_result_exported(self) -> None:
         """ScriptGenerationResult must be importable."""
         assert ScriptGenerationResult is not None
-
-    def test_script_generator_provider_exported(self) -> None:
-        """ScriptGeneratorProvider must be importable."""
-        assert ScriptGeneratorProvider is not None
 
     def test_validate_function_exported(self) -> None:
         """validate_script_generation_request must be importable."""
@@ -285,10 +190,6 @@ class TestImportPaths:
         assert DirectSceneScript is SceneScript
         assert DirectScript is Script
         assert DirectScriptGenerationResult is ScriptGenerationResult
-
-    def test_provider_direct_import(self) -> None:
-        """Direct module import must match package import."""
-        assert DirectScriptGeneratorProvider is ScriptGeneratorProvider
 
     def test_validator_direct_import(self) -> None:
         """Direct module import must match package import."""
@@ -390,7 +291,6 @@ class TestAllExports:
             "SceneScript": DirectSceneScript,
             "Script": DirectScript,
             "ScriptGenerationResult": DirectScriptGenerationResult,
-            "ScriptGeneratorProvider": DirectScriptGeneratorProvider,
             "validate_script_generation_request": direct_validate,
         }
         for name, direct_ref in mapping.items():
@@ -453,7 +353,6 @@ class TestNoForbiddenImports:
         modules = [
             "docshort.script_generator.exceptions",
             "docshort.script_generator.models",
-            "docshort.script_generator.provider",
             "docshort.script_generator.validator",
         ]
         for mod_name in modules:
@@ -467,7 +366,6 @@ class TestNoForbiddenImports:
         modules = [
             "docshort.script_generator.exceptions",
             "docshort.script_generator.models",
-            "docshort.script_generator.provider",
             "docshort.script_generator.validator",
         ]
         for mod_name in modules:
@@ -476,18 +374,4 @@ class TestNoForbiddenImports:
                 f"{mod_name} imports timeline_engine"
             )
 
-    def test_no_ai_sdk_import(self) -> None:
-        """script_generator must not import AI SDKs."""
-        content = self._read_source("docshort.script_generator.provider")
-        for sdk in ("openai", "anthropic", "google", "ollama"):
-            assert not self._has_import_statement(content, sdk), (
-                f"provider.py imports AI SDK: {sdk}"
-            )
 
-    def test_no_http_import(self) -> None:
-        """script_generator must not import HTTP libraries."""
-        content = self._read_source("docshort.script_generator.provider")
-        for lib in ("httpx", "requests", "urllib"):
-            assert not self._has_import_statement(content, lib), (
-                f"provider.py imports HTTP library: {lib}"
-            )

@@ -19,7 +19,6 @@ Module Layout::
     ├── validator.py          # Request validation
     ├── prompt_builder.py     # Deterministic prompt construction
     ├── response_parser.py    # LLM response parsing
-    ├── provider.py           # ScriptGeneratorProvider protocol (orchestration)
     ├── llm_provider.py       # LLMProvider protocol (thin LLM wrapper)
     ├── script_generator.py   # ScriptGenerator orchestration class
     ├── providers/            # Concrete LLMProvider implementations
@@ -27,8 +26,7 @@ Module Layout::
     │   ├── base.py
     │   ├── ollama_provider.py
     │   ├── openai_provider.py
-    │   ├── gemini_provider.py
-    │   └── claude_provider.py
+    │   └── gemini_provider.py
     └── exceptions.py         # Exception hierarchy
 
 Milestone 1 Public API:
@@ -37,7 +35,6 @@ Milestone 1 Public API:
     - SceneScript              — single scene model
     - Script                   — complete script model
     - ScriptGenerationResult   — output result model
-    - ScriptGeneratorProvider  — orchestration protocol
     - validate_script_generation_request() — validation entry point
 
     - ScriptGeneratorError           — base exception
@@ -60,7 +57,7 @@ Milestone 3 Public API:
 Milestone 4 Public API:
 
     - LLMProvider — protocol for thin LLM wrappers
-    - OllamaProvider, OpenAIProvider, GeminiProvider, ClaudeProvider
+    - OllamaProvider, OpenAIProvider, GeminiProvider
 
 Milestone 5 Public API:
 
@@ -90,9 +87,6 @@ from docshort.script_generator.models import (
 from docshort.script_generator.prompt_builder import (
     PromptBuilder,
 )
-from docshort.script_generator.provider import (
-    ScriptGeneratorProvider,
-)
 from docshort.script_generator.response_parser import (
     ResponseParser,
 )
@@ -117,7 +111,6 @@ __all__: list[str] = [
     "ScriptGenerator",
     "ScriptGeneratorError",
     "ScriptGeneratorInternalError",
-    "ScriptGeneratorProvider",
     "ScriptGeneratorProviderError",
     "ScriptGeneratorValidationError",
     "validate_script_generation_request",

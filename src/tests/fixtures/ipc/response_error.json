@@ -1,0 +1,8 @@
+{
+  "error": {
+    "cause": "No such file or directory (os error 2)",
+    "message": "Failed to read AITL file: /project/missing.aitl",
+    "stage": "parse"
+  },
+  "success": false
+}

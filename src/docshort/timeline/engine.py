@@ -186,10 +186,13 @@ class TimelineEngine:
             timeline_version,
             bool(metadata),
         )
-        self._emit(TIMELINE_CREATED, {
-            "timeline_version": timeline_version,
-            "scene_count": 0,
-        })
+        self._emit(
+            TIMELINE_CREATED,
+            {
+                "timeline_version": timeline_version,
+                "scene_count": 0,
+            },
+        )
         return self._timeline
 
     # ------------------------------------------------------------------
@@ -261,11 +264,14 @@ class TimelineEngine:
         self._timeline_path = resolved
         logger.info("Loaded timeline from %s", resolved)
         dur = loaded.total_duration()
-        self._emit(TIMELINE_LOADED, {
-            "timeline_version": loaded.timeline_version,
-            "scene_count": len(loaded.scenes),
-            "total_duration_ticks": dur.value if dur is not None else 0,
-        })
+        self._emit(
+            TIMELINE_LOADED,
+            {
+                "timeline_version": loaded.timeline_version,
+                "scene_count": len(loaded.scenes),
+                "total_duration_ticks": dur.value if dur is not None else 0,
+            },
+        )
         return loaded
 
     # ------------------------------------------------------------------
@@ -306,8 +312,7 @@ class TimelineEngine:
         """
         if self._timeline is None:
             raise TimelineStateError(
-                "Cannot save: no timeline is loaded. "
-                "Call create_timeline() or load() first.",
+                "Cannot save: no timeline is loaded. Call create_timeline() or load() first.",
             )
 
         # Resolve output path
@@ -361,11 +366,14 @@ class TimelineEngine:
         logger.info("Saved timeline to %s", resolved)
         tl = self._timeline
         if tl is not None:
-            self._emit(TIMELINE_SAVED, {
-                "path": str(resolved),
-                "scene_count": len(tl.scenes),
-                "segment_count": tl.total_segments(),
-            })
+            self._emit(
+                TIMELINE_SAVED,
+                {
+                    "path": str(resolved),
+                    "scene_count": len(tl.scenes),
+                    "segment_count": tl.total_segments(),
+                },
+            )
         return resolved
 
     # ------------------------------------------------------------------
@@ -396,8 +404,7 @@ class TimelineEngine:
         """
         if self._timeline is None:
             raise TimelineStateError(
-                "Cannot validate: no timeline is loaded. "
-                "Call create_timeline() or load() first.",
+                "Cannot validate: no timeline is loaded. Call create_timeline() or load() first.",
             )
 
         resolved_mode = ValidationMode(mode) if isinstance(mode, str) else mode
@@ -418,12 +425,15 @@ class TimelineEngine:
                 report.execution_summary,
             )
 
-        self._emit(TIMELINE_VALIDATED, {
-            "valid": report.valid,
-            "fatal_count": len(report.errors),
-            "warning_count": len(report.warnings),
-            "mode": str(resolved_mode),
-        })
+        self._emit(
+            TIMELINE_VALIDATED,
+            {
+                "valid": report.valid,
+                "fatal_count": len(report.errors),
+                "warning_count": len(report.warnings),
+                "mode": str(resolved_mode),
+            },
+        )
         return report
 
     # ------------------------------------------------------------------
@@ -452,8 +462,7 @@ class TimelineEngine:
         """
         if self._timeline is None:
             raise TimelineStateError(
-                "Cannot serialize: no timeline is loaded. "
-                "Call create_timeline() or load() first.",
+                "Cannot serialize: no timeline is loaded. Call create_timeline() or load() first.",
             )
         return serialize_timeline(
             self._timeline,
@@ -714,11 +723,14 @@ class TimelineEngine:
             raise
 
         logger.info("insert_scene: %s at index %d", scene.id, index)
-        self._emit(SCENE_ADDED, {
-            "scene_id": scene.id,
-            "scene_index": tl.scenes.index(scene),
-            "scene_count": len(tl.scenes),
-        })
+        self._emit(
+            SCENE_ADDED,
+            {
+                "scene_id": scene.id,
+                "scene_index": tl.scenes.index(scene),
+                "scene_count": len(tl.scenes),
+            },
+        )
         return scene
 
     def remove_scene(self, scene_id: str) -> Scene:
@@ -758,11 +770,14 @@ class TimelineEngine:
             raise
 
         logger.info("remove_scene: %s", scene_id)
-        self._emit(SCENE_REMOVED, {
-            "scene_id": scene_id,
-            "scene_name": removed.name,
-            "scene_count": len(tl.scenes),
-        })
+        self._emit(
+            SCENE_REMOVED,
+            {
+                "scene_id": scene_id,
+                "scene_name": removed.name,
+                "scene_count": len(tl.scenes),
+            },
+        )
         return removed
 
     def move_scene(
@@ -791,8 +806,7 @@ class TimelineEngine:
         try:
             if new_index < 0 or new_index >= len(tl.scenes):
                 raise IndexError(
-                    f"move_scene: new_index {new_index} out of range "
-                    f"[0, {len(tl.scenes)})",
+                    f"move_scene: new_index {new_index} out of range [0, {len(tl.scenes)})",
                 )
 
             # Find and remove the scene
@@ -823,11 +837,14 @@ class TimelineEngine:
             raise
 
         logger.info("move_scene: %s to index %d", scene_id, new_index)
-        self._emit(SCENE_MOVED, {
-            "scene_id": scene_id,
-            "old_index": old_index if old_index is not None else -1,
-            "new_index": tl.scenes.index(scene),
-        })
+        self._emit(
+            SCENE_MOVED,
+            {
+                "scene_id": scene_id,
+                "old_index": old_index if old_index is not None else -1,
+                "new_index": tl.scenes.index(scene),
+            },
+        )
         return scene
 
     def duplicate_scene(
@@ -865,10 +882,13 @@ class TimelineEngine:
             scene_id_override=scene_id_override,
         )
 
-        self._emit(SCENE_DUPLICATED, {
-            "source_scene_id": scene_id,
-            "new_scene_id": new_scene.id,
-        })
+        self._emit(
+            SCENE_DUPLICATED,
+            {
+                "source_scene_id": scene_id,
+                "new_scene_id": new_scene.id,
+            },
+        )
         return new_scene
 
     # ------------------------------------------------------------------
@@ -938,11 +958,14 @@ class TimelineEngine:
             raise
 
         logger.info("remove_track: %s from scene %s", track_id, scene_id)
-        self._emit(TRACK_REMOVED, {
-            "scene_id": scene_id,
-            "track_id": track_id,
-            "track_kind": removed.kind,
-        })
+        self._emit(
+            TRACK_REMOVED,
+            {
+                "scene_id": scene_id,
+                "track_id": track_id,
+                "track_kind": removed.kind,
+            },
+        )
         return removed
 
     def reorder_track(
@@ -975,8 +998,7 @@ class TimelineEngine:
 
             if new_index < 0 or new_index >= len(scene.tracks):
                 raise IndexError(
-                    f"reorder_track: new_index {new_index} out of range "
-                    f"[0, {len(scene.tracks)})",
+                    f"reorder_track: new_index {new_index} out of range [0, {len(scene.tracks)})",
                 )
 
             track: Track | None = None
@@ -1003,12 +1025,15 @@ class TimelineEngine:
             raise
 
         logger.info("reorder_track: %s to index %d", track_id, new_index)
-        self._emit(TRACK_REORDERED, {
-            "scene_id": scene_id,
-            "track_id": track_id,
-            "old_index": old_index if old_index is not None else -1,
-            "new_index": scene.tracks.index(track),
-        })
+        self._emit(
+            TRACK_REORDERED,
+            {
+                "scene_id": scene_id,
+                "track_id": track_id,
+                "old_index": old_index if old_index is not None else -1,
+                "new_index": scene.tracks.index(track),
+            },
+        )
         return track
 
     # ------------------------------------------------------------------
@@ -1059,9 +1084,8 @@ class TimelineEngine:
             for existing in track.segments:
                 if isinstance(existing, Gap):
                     continue
-                if (
+                if existing.timeline_range and segment.timeline_range.overlaps(
                     existing.timeline_range
-                    and segment.timeline_range.overlaps(existing.timeline_range)
                 ):
                     raise TimelineOverlapError(
                         f"Segment overlaps with existing segment "
@@ -1096,17 +1120,18 @@ class TimelineEngine:
             track_id,
         )
         seg_id = getattr(segment, "id", "?")
-        self._emit(SEGMENT_INSERTED, {
-            "scene_id": scene_id,
-            "track_id": track_id,
-            "segment_id": seg_id,
-            "segment_type": type(segment).__name__,
-            "timeline_range": (
-                segment.timeline_range.to_dict()
-                if segment.timeline_range is not None
-                else None
-            ),
-        })
+        self._emit(
+            SEGMENT_INSERTED,
+            {
+                "scene_id": scene_id,
+                "track_id": track_id,
+                "segment_id": seg_id,
+                "segment_type": type(segment).__name__,
+                "timeline_range": (
+                    segment.timeline_range.to_dict() if segment.timeline_range is not None else None
+                ),
+            },
+        )
         return segment
 
     def remove_segment(
@@ -1143,12 +1168,15 @@ class TimelineEngine:
             raise
 
         logger.info("remove_segment: %s from track %s", segment_id, track_id)
-        self._emit(SEGMENT_REMOVED, {
-            "scene_id": scene_id,
-            "track_id": track_id,
-            "segment_id": segment_id,
-            "segment_type": type(removed).__name__,
-        })
+        self._emit(
+            SEGMENT_REMOVED,
+            {
+                "scene_id": scene_id,
+                "track_id": track_id,
+                "segment_id": segment_id,
+                "segment_type": type(removed).__name__,
+            },
+        )
         return removed
 
     def move_segment(
@@ -1208,9 +1236,8 @@ class TimelineEngine:
                 for existing in target_track.segments:
                     if isinstance(existing, Gap):
                         continue
-                    if (
+                    if existing.timeline_range and segment.timeline_range.overlaps(
                         existing.timeline_range
-                        and segment.timeline_range.overlaps(existing.timeline_range)
                     ):
                         raise TimelineOverlapError(
                             f"Segment overlaps with existing segment "
@@ -1238,18 +1265,17 @@ class TimelineEngine:
             raise
 
         logger.info("move_segment: %s to track %s", segment_id, target_track_id)
-        new_range = (
-            segment.timeline_range.to_dict()
-            if segment.timeline_range is not None
-            else None
+        new_range = segment.timeline_range.to_dict() if segment.timeline_range is not None else None
+        self._emit(
+            SEGMENT_MOVED,
+            {
+                "scene_id": target_scene_id,
+                "track_id": target_track_id,
+                "segment_id": segment_id,
+                "old_range": old_range,
+                "new_range": new_range,
+            },
         )
-        self._emit(SEGMENT_MOVED, {
-            "scene_id": target_scene_id,
-            "track_id": target_track_id,
-            "segment_id": segment_id,
-            "old_range": old_range,
-            "new_range": new_range,
-        })
         return segment
 
     def replace_segment(
@@ -1318,9 +1344,8 @@ class TimelineEngine:
                 for existing in track.segments:
                     if isinstance(existing, Gap):
                         continue
-                    if (
+                    if existing.timeline_range and new_segment.timeline_range.overlaps(
                         existing.timeline_range
-                        and new_segment.timeline_range.overlaps(existing.timeline_range)
                     ):
                         # Restore old segment before raising
                         track.segments.insert(old_index, old_segment)
@@ -1354,14 +1379,17 @@ class TimelineEngine:
             getattr(new_segment, "id", "?"),
             track_id,
         )
-        self._emit(SEGMENT_REPLACED, {
-            "scene_id": scene_id,
-            "track_id": track_id,
-            "old_id": segment_id,
-            "new_id": getattr(new_segment, "id", "?"),
-            "old_type": type(old_segment).__name__,
-            "new_type": type(new_segment).__name__,
-        })
+        self._emit(
+            SEGMENT_REPLACED,
+            {
+                "scene_id": scene_id,
+                "track_id": track_id,
+                "old_id": segment_id,
+                "new_id": getattr(new_segment, "id", "?"),
+                "old_type": type(old_segment).__name__,
+                "new_type": type(new_segment).__name__,
+            },
+        )
         return old_segment
 
     def split_segment(
@@ -1474,14 +1502,17 @@ class TimelineEngine:
             raise
 
         logger.info("split_segment: %s at %s", segment_id, split_time)
-        self._emit(SEGMENT_SPLIT, {
-            "scene_id": scene_id,
-            "track_id": track_id,
-            "original_id": segment_id,
-            "left_id": segment.id,
-            "right_id": right_segment.id,
-            "split_point": split_time.to_dict(),
-        })
+        self._emit(
+            SEGMENT_SPLIT,
+            {
+                "scene_id": scene_id,
+                "track_id": track_id,
+                "original_id": segment_id,
+                "left_id": segment.id,
+                "right_id": right_segment.id,
+                "split_point": split_time.to_dict(),
+            },
+        )
         return segment, right_segment
 
     def trim_segment(
@@ -1539,9 +1570,7 @@ class TimelineEngine:
                 )
 
             actual_start = new_start if new_start is not None else tr.start_time
-            actual_duration = (
-                new_duration if new_duration is not None else tr.duration
-            )
+            actual_duration = new_duration if new_duration is not None else tr.duration
 
             # Normalize rates
             if actual_start.rate != tr.start_time.rate:
@@ -1562,8 +1591,7 @@ class TimelineEngine:
 
             if new_end_time.value > tr.end_time.value:
                 raise TimelineValidationError(
-                    f"Trim end time {new_end_time} exceeds original end time "
-                    f"{tr.end_time}",
+                    f"Trim end time {new_end_time} exceeds original end time {tr.end_time}",
                 )
 
             segment.timeline_range = TimeRange(
@@ -1577,13 +1605,11 @@ class TimelineEngine:
                     continue
                 if isinstance(existing, Gap):
                     continue
-                if (
+                if existing.timeline_range and segment.timeline_range.overlaps(
                     existing.timeline_range
-                    and segment.timeline_range.overlaps(existing.timeline_range)
                 ):
                     raise TimelineOverlapError(
-                        f"Trimmed segment overlaps with "
-                        f"'{getattr(existing, 'id', '?')}'",
+                        f"Trimmed segment overlaps with '{getattr(existing, 'id', '?')}'",
                         segment_a_id=segment_id,
                         segment_b_id=getattr(existing, "id", None),
                     )
@@ -1601,13 +1627,16 @@ class TimelineEngine:
             raise
 
         logger.info("trim_segment: %s", segment_id)
-        self._emit(SEGMENT_TRIMMED, {
-            "scene_id": scene_id,
-            "track_id": track_id,
-            "segment_id": segment_id,
-            "new_start": actual_start.to_dict(),
-            "new_duration": actual_duration.to_dict(),
-        })
+        self._emit(
+            SEGMENT_TRIMMED,
+            {
+                "scene_id": scene_id,
+                "track_id": track_id,
+                "segment_id": segment_id,
+                "new_start": actual_start.to_dict(),
+                "new_duration": actual_duration.to_dict(),
+            },
+        )
         return segment
 
     # ------------------------------------------------------------------
@@ -1738,9 +1767,7 @@ class TimelineEngine:
             A new ``Scene`` with fresh IDs throughout.
 
         """
-        new_scene_id = (
-            scene_id_override if scene_id_override is not None else generate_id()
-        )
+        new_scene_id = scene_id_override if scene_id_override is not None else generate_id()
 
         new_tracks: list[Track] = []
         for track in source.tracks:
@@ -1755,12 +1782,8 @@ class TimelineEngine:
                 kind=track.kind,
                 name=track.name,
                 segments=new_segments,
-                effects=(
-                    copy.deepcopy(track.effects) if track.effects else None
-                ),
-                metadata=(
-                    copy.deepcopy(track.metadata) if track.metadata else None
-                ),
+                effects=(copy.deepcopy(track.effects) if track.effects else None),
+                metadata=(copy.deepcopy(track.metadata) if track.metadata else None),
             )
             new_tracks.append(new_track)
 
@@ -1775,8 +1798,6 @@ class TimelineEngine:
             start_time=None,
             tracks=new_tracks,
             transitions=transitions,
-            metadata=(
-                copy.deepcopy(source.metadata) if source.metadata else None
-            ),
+            metadata=(copy.deepcopy(source.metadata) if source.metadata else None),
         )
         return new_scene

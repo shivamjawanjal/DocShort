@@ -18,7 +18,7 @@ Separation of Concerns::
     PromptBuilder   → builds the prompt string
     LLMProvider     → sends prompt to LLM, returns raw text
     ResponseParser  → parses raw text into Script
-    ScriptGeneratorProvider → orchestrates all three
+    ScriptGenerator → orchestrates all three
 
 Public API:
 

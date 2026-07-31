@@ -20,9 +20,7 @@ _MigrationFunc = Callable[[dict[str, Any]], dict[str, Any]]
 _MIGRATIONS: dict[tuple[str, str], _MigrationFunc] = {}
 
 
-def register_migration(
-    from_version: str, to_version: str, func: _MigrationFunc
-) -> None:
+def register_migration(from_version: str, to_version: str, func: _MigrationFunc) -> None:
     """Register a migration step from *from_version* to *to_version*.
 
     Args:
@@ -54,9 +52,11 @@ def migration_step(
             return data
 
     """
+
     def decorator(func: _MigrationFunc) -> _MigrationFunc:
         register_migration(from_version, to_version, func)
         return func
+
     return decorator
 
 
@@ -146,7 +146,7 @@ def _compute_version_path(from_version: str, to_version: str) -> list[str]:
         return []
 
     all_versions: set[str] = set()
-    for (f, t) in _MIGRATIONS:
+    for f, t in _MIGRATIONS:
         all_versions.add(f)
         all_versions.add(t)
 
@@ -192,8 +192,9 @@ def get_latest_schema_version() -> str:
     if not _MIGRATIONS:
         return "1.0.0"
     all_versions: set[str] = set()
-    for (f, t) in _MIGRATIONS:
+    for f, t in _MIGRATIONS:
         all_versions.add(f)
         all_versions.add(t)
     from packaging.version import parse as parse_version
+
     return max(all_versions, key=lambda v: parse_version(v))

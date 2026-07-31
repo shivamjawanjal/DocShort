@@ -1,0 +1,15 @@
+{
+  "duration_seconds": 12.5,
+  "metadata": {
+    "audio_codec": "aac",
+    "container": "mp4",
+    "fps": 24,
+    "scenes": 5,
+    "schema": "1.0",
+    "segments": 12,
+    "video_codec": "h264"
+  },
+  "output_path": "/output/test.mp4",
+  "success": true,
+  "total_frames": 300
+}

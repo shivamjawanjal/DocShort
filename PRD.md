@@ -204,7 +204,7 @@ Existing AI video tools either produce generic slideshows, require heavy manual 
 | **Offline-first** | Entire pipeline runs locally. No cloud dependency. | All are cloud-only SaaS products. |
 | **No subscription** | One-time free tool. No credits, no tiers, no watermarks. | $15–$30/mo for Pro plans. Watermarks on free tiers. |
 | **Open pipeline** | Each stage produces inspectable intermediate files (JSON, YAML, SRT, WAV). Full transparency. | Black-box generation. No access to intermediate artifacts. |
-| **Tech stack fit** | Python + Rust + C++ + FFmpeg = fast, native, composable. | Web-first stacks (Node.js, Docker). Heavier, slower. |
+| **Tech stack fit** | Python + Rust + FFmpeg = fast, native, composable. | Web-first stacks (Node.js, Docker). Heavier, slower. |
 | **Duration precision** | Script is constructed to hit a specific target duration (±15%). | Most competitors only offer preset lengths (30s, 60s). |
 | **Motion-first** | Ken Burns, transitions, animated captions, lower thirds built in. | Many competitors produce static slideshows with voiceover. |
 

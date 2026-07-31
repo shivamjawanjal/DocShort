@@ -80,6 +80,11 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from docshort.ai_director._protocols import (
+    ScenePlannerProtocol,
+    ScriptGeneratorProtocol,
+    TimelineGeneratorProtocol,
+)
 from docshort.ai_director.exceptions import (
     AIDirectorExecutionError,
     AIDirectorValidationError,
@@ -145,9 +150,9 @@ class AIDirector:
 
     def __init__(
         self,
-        script_generator: Any,
-        scene_planner: Any,
-        timeline_generator: Any,
+        script_generator: ScriptGeneratorProtocol,
+        scene_planner: ScenePlannerProtocol,
+        timeline_generator: TimelineGeneratorProtocol,
         asset_manager: Any | None = None,
         cache: Any | None = None,
     ) -> None:
@@ -172,14 +177,14 @@ class AIDirector:
             scene_planner=scene_planner,
             timeline_generator=timeline_generator,
         )
-        self._script_generator: Any = script_generator
-        self._scene_planner: Any = scene_planner
-        self._timeline_generator: Any = timeline_generator
+        self._script_generator: ScriptGeneratorProtocol = script_generator
+        self._scene_planner: ScenePlannerProtocol = scene_planner
+        self._timeline_generator: TimelineGeneratorProtocol = timeline_generator
         self._asset_manager: Any | None = asset_manager
         self._cache: Any | None = cache
 
     @property
-    def script_generator(self) -> Any:
+    def script_generator(self) -> ScriptGeneratorProtocol:
         """Return the ScriptGenerator dependency.
 
         Returns:
@@ -189,7 +194,7 @@ class AIDirector:
         return self._script_generator
 
     @property
-    def scene_planner(self) -> Any:
+    def scene_planner(self) -> ScenePlannerProtocol:
         """Return the ScenePlanner dependency.
 
         Returns:
@@ -199,7 +204,7 @@ class AIDirector:
         return self._scene_planner
 
     @property
-    def timeline_generator(self) -> Any:
+    def timeline_generator(self) -> TimelineGeneratorProtocol:
         """Return the TimelineGenerator dependency.
 
         Returns:
@@ -489,9 +494,9 @@ def validate_director_request(
 
 
 def _validate_dependencies(
-    script_generator: Any,
-    scene_planner: Any,
-    timeline_generator: Any,
+    script_generator: ScriptGeneratorProtocol | None,
+    scene_planner: ScenePlannerProtocol | None,
+    timeline_generator: TimelineGeneratorProtocol | None,
 ) -> None:
     """Validate that required dependencies are non-None.
 
@@ -983,6 +988,9 @@ def _convert_narration_plan(planner_narration: Any) -> Any:
         A ``NarrationPlan`` compatible with the TimelineGenerator.
 
     """
+    # Build placeholder asset reference — deterministic id derived
+    # from the narration text (shared with the workflow narration stage).
+    from docshort.script_generator.models import narration_asset_id
     from docshort.timeline_generator.planning_models import (
         AssetReference,
     )
@@ -993,9 +1001,8 @@ def _convert_narration_plan(planner_narration: Any) -> Any:
         WordTiming as TGWordTiming,
     )
 
-    # Build placeholder asset reference
     asset = AssetReference(
-        asset_id=f"narration-{hash(planner_narration.text) & 0xFFFFFFFF:08x}",
+        asset_id=narration_asset_id(planner_narration.text),
         asset_type="audio",
     )
 

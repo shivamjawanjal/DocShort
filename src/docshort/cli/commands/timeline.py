@@ -87,7 +87,8 @@ def cmd_info(
     if duration is not None:
         info["total_duration_ticks"] = duration.value
         info["total_duration_seconds"] = round(
-            duration.value / duration.rate, 3,
+            duration.value / duration.rate,
+            3,
         )
         info["fps"] = duration.rate
 
@@ -124,13 +125,11 @@ def cmd_validate(
     }
     if report.errors:
         result["errors"] = [
-            {"rule": e.rule, "message": e.message, "severity": e.severity}
-            for e in report.errors
+            {"rule": e.rule, "message": e.message, "severity": e.severity} for e in report.errors
         ]
     if report.warnings:
         result["warnings"] = [
-            {"rule": w.rule, "message": w.message, "severity": w.severity}
-            for w in report.warnings
+            {"rule": w.rule, "message": w.message, "severity": w.severity} for w in report.warnings
         ]
 
     _emit(result, json_output)
@@ -213,7 +212,8 @@ def cmd_stats(
     if duration is not None:
         stats["total_duration_ticks"] = duration.value
         stats["total_duration_seconds"] = round(
-            duration.value / duration.rate, 3,
+            duration.value / duration.rate,
+            3,
         )
         stats["fps"] = duration.rate
 
@@ -221,11 +221,13 @@ def cmd_stats(
     stats["segments_per_scene"] = []
     for sc in tl.scenes:
         sc_segs = sum(len(trk.segments) for trk in sc.tracks)
-        stats["segments_per_scene"].append({
-            "scene_id": sc.id,
-            "scene_name": sc.name,
-            "segment_count": sc_segs,
-        })
+        stats["segments_per_scene"].append(
+            {
+                "scene_id": sc.id,
+                "scene_name": sc.name,
+                "segment_count": sc_segs,
+            }
+        )
 
     _emit(stats, json_output)
     return SUCCESS

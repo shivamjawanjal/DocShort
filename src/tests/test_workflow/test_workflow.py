@@ -1167,12 +1167,12 @@ class TestWorkflowEngineDependencyValidation:
     def test_none_ai_director_raises(self) -> None:
         """None ai_director raises WorkflowValidationError."""
         with pytest.raises(WorkflowValidationError):
-            WorkflowEngine(ai_director=None)
+            WorkflowEngine(ai_director=None)  # type: ignore[arg-type]
 
     def test_error_stage_initialization(self) -> None:
         """Dependency validation error has stage='initialization'."""
         try:
-            WorkflowEngine(ai_director=None)
+            WorkflowEngine(ai_director=None)  # type: ignore[arg-type]
         except WorkflowValidationError as exc:
             assert exc.stage == "initialization"
             assert exc.path == "ai_director"
@@ -1180,7 +1180,7 @@ class TestWorkflowEngineDependencyValidation:
     def test_error_message_contains_ai_director(self) -> None:
         """Dependency validation error message mentions ai_director."""
         try:
-            WorkflowEngine(ai_director=None)
+            WorkflowEngine(ai_director=None)  # type: ignore[arg-type]
         except WorkflowValidationError as exc:
             assert "ai_director" in str(exc)
 
@@ -1459,8 +1459,10 @@ class TestArchitectureBoundaries:
                         assert "gemini" not in lower, f"{filepath.name} imports gemini"
 
     def test_no_renderer_imports(self) -> None:
-        """No Renderer import statements in Workflow source."""
+        """Only engine.py may import renderer (lazy, inside _execute_finalizing)."""
         for filepath in WORKFLOW_DIR.glob("*.py"):
+            if filepath.name == "engine.py":
+                continue
             tree = ast.parse(filepath.read_text(encoding="utf-8"))
             for node in ast.walk(tree):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
@@ -2343,11 +2345,6 @@ class TestArchitectureBoundariesM2:
                         "engine.py imports response_parser"
                     )
 
-    def test_engine_no_renderer(self) -> None:
-        """engine.py does not use Renderer."""
-        source = (WORKFLOW_DIR / "engine.py").read_text(encoding="utf-8")
-        assert "Renderer" not in source
-
     def test_engine_no_cache_import(self) -> None:
         """engine.py does not import from docshort.cache."""
         source = (WORKFLOW_DIR / "engine.py").read_text(encoding="utf-8")
@@ -3198,8 +3195,6 @@ class TestM2ArchitectureAudit:
         forbidden = [
             "script_generator",
             "planner",
-            "timeline",
-            "renderer",
             "cli",
             "config",
             "logging",
@@ -3949,7 +3944,9 @@ class TestM3ArchitectureAudit:
         """AI Director source has no checkpoint references."""
         director_source = (
             pathlib.Path(__file__).resolve().parent.parent.parent
-            / "docshort" / "ai_director" / "director.py"
+            / "docshort"
+            / "ai_director"
+            / "director.py"
         ).read_text(encoding="utf-8")
         assert "checkpoint" not in director_source.lower()
 
@@ -3957,7 +3954,9 @@ class TestM3ArchitectureAudit:
         """AI Director models have no checkpoint references."""
         models_source = (
             pathlib.Path(__file__).resolve().parent.parent.parent
-            / "docshort" / "ai_director" / "models.py"
+            / "docshort"
+            / "ai_director"
+            / "models.py"
         ).read_text(encoding="utf-8")
         assert "checkpoint" not in models_source.lower()
 
@@ -3981,17 +3980,27 @@ class TestM3ArchitectureAudit:
         assert "tenacity" not in source
         assert "retry_policy" not in source
 
-    def test_engine_no_rendering_imports(self) -> None:
-        """engine.py has no rendering imports."""
+    def test_engine_no_top_level_rendering_imports(self) -> None:
+        """engine.py has no top-level rendering imports (lazy import OK)."""
         source = (WORKFLOW_DIR / "engine.py").read_text(encoding="utf-8")
-        assert "renderer" not in source.lower()
+        tree = ast.parse(source)
+        for node in ast.iter_child_nodes(tree):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                names = (
+                    [a.name for a in node.names]
+                    if isinstance(node, ast.Import)
+                    else [node.module or ""]
+                )
+                for name in names:
+                    assert "renderer" not in name.lower(), (
+                        f"engine.py has top-level renderer import: {name}"
+                    )
 
     def test_models_no_forbidden_imports(self) -> None:
         """models.py has no forbidden imports."""
         source = (WORKFLOW_DIR / "models.py").read_text(encoding="utf-8")
         assert "prompt_builder" not in source.lower()
         assert "response_parser" not in source.lower()
-        assert "renderer" not in source.lower()
 
     def test_no_todo_in_source(self) -> None:
         """No TODO markers in workflow source files."""
@@ -4039,8 +4048,10 @@ class TestM3ForbiddenImports:
                         assert "gemini" not in lower, f"{filepath.name} imports gemini"
 
     def test_no_renderer_imports(self) -> None:
-        """No Renderer imports in workflow source."""
+        """Only engine.py may import renderer (lazy, inside _execute_finalizing)."""
         for filepath in WORKFLOW_DIR.glob("*.py"):
+            if filepath.name == "engine.py":
+                continue
             source = filepath.read_text(encoding="utf-8")
             tree = ast.parse(source)
             for node in ast.walk(tree):

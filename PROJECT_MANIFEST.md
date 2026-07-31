@@ -4,7 +4,7 @@
 
 **Mission:** Generate documentary-style short videos (30s–2min) from a single topic using AI.
 
-**Languages:** Python (AI/planning), Rust (rendering), C++ (audio/codecs)
+**Languages:** Python (AI/planning), Rust (rendering, audio/encoding via FFmpeg subprocess)
 
 **Primary AI Model:** Grok API (MVP); local LLM support planned
 

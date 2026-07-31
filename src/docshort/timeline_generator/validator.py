@@ -154,11 +154,7 @@ class PlanningValidationReport:
         )
         # Duplicate removal (order-insensitive on path+message+rule).
         for existing in self.errors:
-            if (
-                existing.path == path
-                and existing.message == message
-                and existing.rule == rule
-            ):
+            if existing.path == path and existing.message == message and existing.rule == rule:
                 return
         self.errors.append(issue)
         self.valid = False
@@ -179,11 +175,7 @@ class PlanningValidationReport:
             hint=hint,
         )
         for existing in self.warnings:
-            if (
-                existing.path == path
-                and existing.message == message
-                and existing.rule == rule
-            ):
+            if existing.path == path and existing.message == message and existing.rule == rule:
                 return
         self.warnings.append(issue)
 
@@ -263,9 +255,7 @@ def validate_asset_reference(
 
     # PG-013: asset existence
     if asset_manager is not None:
-        find_fn: Callable[..., object] | None = getattr(
-            asset_manager, "find_asset", None
-        )
+        find_fn: Callable[..., object] | None = getattr(asset_manager, "find_asset", None)
         if find_fn is not None:
             try:
                 result = find_fn(ref.asset_id)
@@ -278,22 +268,19 @@ def validate_asset_reference(
                     )
             except Exception:
                 report._add_warning(
-                    f"Asset '{ref.asset_id}' could not be validated "
-                    f"against AssetManager",
+                    f"Asset '{ref.asset_id}' could not be validated against AssetManager",
                     path=f"{path}/asset_id",
                     rule="PG-013",
                 )
         else:
             report._add_warning(
-                f"AssetManager has no find_asset method; "
-                f"cannot validate '{ref.asset_id}'",
+                f"AssetManager has no find_asset method; cannot validate '{ref.asset_id}'",
                 path=f"{path}/asset_id",
                 rule="PG-013",
             )
     else:
         report._add_warning(
-            f"No AssetManager provided; cannot validate asset "
-            f"'{ref.asset_id}'",
+            f"No AssetManager provided; cannot validate asset '{ref.asset_id}'",
             path=f"{path}/asset_id",
             rule="PG-013",
         )
@@ -302,8 +289,7 @@ def validate_asset_reference(
     # construction, so this is a cross-context check).
     if ref.asset_type not in VALID_ASSET_TYPES:
         report._add_warning(
-            f"Asset type '{ref.asset_type}' is not in "
-            f"VALID_ASSET_TYPES",
+            f"Asset type '{ref.asset_type}' is not in VALID_ASSET_TYPES",
             path=f"{path}/asset_type",
             rule="PG-014",
         )
@@ -343,8 +329,7 @@ def validate_transition_plan(
     # PG-011
     if tp.duration_seconds < 0:
         report._add_error(
-            f"TransitionPlan.duration_seconds must be >= 0, "
-            f"got {tp.duration_seconds}",
+            f"TransitionPlan.duration_seconds must be >= 0, got {tp.duration_seconds}",
             path=f"{path}/duration_seconds",
             rule="PG-011",
         )
@@ -419,8 +404,7 @@ def validate_narration_plan(
     # PG-009
     if np.volume < 0.0 or np.volume > 2.0:
         report._add_error(
-            f"NarrationPlan.volume must be in [0.0, 2.0], "
-            f"got {np.volume}",
+            f"NarrationPlan.volume must be in [0.0, 2.0], got {np.volume}",
             path=f"{path}/volume",
             rule="PG-009",
         )
@@ -436,9 +420,7 @@ def validate_narration_plan(
             )
 
     # Asset reference
-    validate_asset_reference(
-        np.asset, f"{path}/asset", report, mode, asset_manager
-    )
+    validate_asset_reference(np.asset, f"{path}/asset", report, mode, asset_manager)
 
 
 def validate_shot_plan(
@@ -465,17 +447,14 @@ def validate_shot_plan(
     # PG-006
     if sp.duration_seconds <= 0:
         report._add_error(
-            f"ShotPlan.duration_seconds must be > 0, "
-            f"got {sp.duration_seconds}",
+            f"ShotPlan.duration_seconds must be > 0, got {sp.duration_seconds}",
             path=f"{path}/duration_seconds",
             rule="PG-006",
         )
 
     # Asset reference
     if sp.asset is not None:
-        validate_asset_reference(
-            sp.asset, f"{path}/asset", report, mode, asset_manager
-        )
+        validate_asset_reference(sp.asset, f"{path}/asset", report, mode, asset_manager)
 
 
 def validate_scene_plan(
@@ -531,8 +510,7 @@ def validate_scene_plan(
     # PG-012
     if sp.timing_target_seconds is not None and sp.timing_target_seconds <= 0:
         report._add_warning(
-            f"ScenePlan.timing_target_seconds must be > 0 if set, "
-            f"got {sp.timing_target_seconds}",
+            f"ScenePlan.timing_target_seconds must be > 0 if set, got {sp.timing_target_seconds}",
             path=f"{path}/timing_target_seconds",
             rule="PG-012",
             hint="Remove timing_target_seconds or set it to a positive value.",
@@ -658,8 +636,7 @@ def validate_project_plan(
 
     if pp.frame_rate not in VALID_FRAME_RATES:
         report._add_error(
-            f"ProjectPlan.frame_rate must be one of "
-            f"{VALID_FRAME_RATES!r}, got {pp.frame_rate}",
+            f"ProjectPlan.frame_rate must be one of {VALID_FRAME_RATES!r}, got {pp.frame_rate}",
             path=f"{path}/frame_rate",
             rule="PG-005",
         )

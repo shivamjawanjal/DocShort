@@ -70,11 +70,11 @@
 
 - name: "area: audio"
   color: "c5def5"
-  description: "Audio Engine (C++)"
+  description: "Audio Engine (Rust, FFmpeg subprocess)"
 
 - name: "area: ffmpeg"
   color: "c5def5"
-  description: "FFmpeg Engine (C++)"
+  description: "FFmpeg Engine (Rust, FFmpeg subprocess)"
 
 - name: "area: plugins"
   color: "c5def5"

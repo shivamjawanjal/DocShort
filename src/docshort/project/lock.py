@@ -96,11 +96,13 @@ class ProjectLock:
     def _detect_backend(self) -> str:
         try:
             import fcntl  # noqa: F401
+
             return "fcntl"
         except ImportError:
             pass
         try:
             import msvcrt  # noqa: F401
+
             return "msvcrt"
         except ImportError:
             pass
@@ -171,6 +173,7 @@ class ProjectLock:
     def _acquire_fcntl(self, kind: str, timeout: int) -> None:
         import fcntl as _fcntl
         from typing import cast
+
         fcntl: Any = cast(Any, _fcntl)
 
         if kind == LOCK_KIND_SHARED:
@@ -193,6 +196,7 @@ class ProjectLock:
 
     def _acquire_msvcrt(self, kind: str, timeout: int) -> None:
         import msvcrt as _msvcrt
+
         msvcrt: Any = cast(Any, _msvcrt)
 
         self._lock_file.parent.mkdir(parents=True, exist_ok=True)
@@ -237,9 +241,7 @@ class ProjectLock:
                     )
                     self._lock_file.unlink(missing_ok=True)
 
-        self._lock_file.write_text(
-            f"pid={_current_pid()}\nhostname={_hostname()}\nkind={kind}\n"
-        )
+        self._lock_file.write_text(f"pid={_current_pid()}\nhostname={_hostname()}\nkind={kind}\n")
         self._file_obj = None
 
     def _write_pid(self, f: Any) -> None:
@@ -250,6 +252,7 @@ class ProjectLock:
 
     def _check_stale_msvcrt(self, fd: int) -> None:
         import msvcrt as _msvcrt2
+
         msvcrt: Any = cast(Any, _msvcrt2)
 
         try:
@@ -271,6 +274,7 @@ class ProjectLock:
         try:
             if self._backend == "fcntl" and self._file_obj is not None:
                 import fcntl as _fcntl2
+
                 fcntl: Any = cast(Any, _fcntl2)
 
                 fcntl.flock(self._file_obj.fileno(), fcntl.LOCK_UN)
@@ -278,6 +282,7 @@ class ProjectLock:
             elif self._backend == "msvcrt" and self._file_obj is not None:
                 import contextlib
                 import msvcrt
+
                 with contextlib.suppress(OSError):
                     msvcrt.locking(self._file_obj.fileno(), msvcrt.LK_UNLCK, 1)
                 self._file_obj.close()

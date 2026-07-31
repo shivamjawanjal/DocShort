@@ -33,7 +33,10 @@ logger = logging.getLogger("docshort.assets.validator")
 _URI_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9+\-.]*://[^ ]*$")
 
 # Regex for safe filenames (no path separators, no null bytes, no control chars)
-_FILENAME_PATTERN = re.compile(r"^[^\\0/\x00-\x1f]+$")
+# ponytail: `\\0` in the old class accidentally banned the digit "0"
+# (regex \\0 = backslash + literal zero, not NUL). Control chars are
+# already excluded by \x00-\x1f, so NUL is covered without the bug.
+_FILENAME_PATTERN = re.compile(r"^[^\x00-\x1f\\/]+$")
 
 
 def validate_uri_scheme(uri: str) -> str:

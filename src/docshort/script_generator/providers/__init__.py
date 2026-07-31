@@ -2,7 +2,7 @@
 
 This package contains concrete LLM provider implementations that
 satisfy the ``LLMProvider`` protocol.  Each provider wraps a specific
-AI service (Ollama, OpenAI, Gemini, Claude) and translates its API
+AI service (Ollama, OpenAI, Gemini) and translates its API
 into the unified ``LLMProvider`` interface.
 
 Providers:
@@ -10,7 +10,6 @@ Providers:
     - ``OllamaProvider``    — local Ollama server
     - ``OpenAIProvider``    — OpenAI API (GPT models)
     - ``GeminiProvider``    — Google Gemini API
-    - ``ClaudeProvider``    — Anthropic Claude API
 
 Architecture:
 
@@ -31,13 +30,11 @@ Architecture:
 
 from __future__ import annotations
 
-from docshort.script_generator.providers.claude_provider import ClaudeProvider
 from docshort.script_generator.providers.gemini_provider import GeminiProvider
 from docshort.script_generator.providers.ollama_provider import OllamaProvider
 from docshort.script_generator.providers.openai_provider import OpenAIProvider
 
 __all__: list[str] = [
-    "ClaudeProvider",
     "GeminiProvider",
     "OllamaProvider",
     "OpenAIProvider",

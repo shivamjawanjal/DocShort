@@ -98,7 +98,8 @@ class ProjectManager:
 
         if resolved.exists() and not resolved.is_dir():
             raise ProjectPermissionError(
-                str(resolved), str(resolved.parent),
+                str(resolved),
+                str(resolved.parent),
                 detail="Path exists and is not a directory",
             )
 
@@ -114,7 +115,8 @@ class ProjectManager:
             resolved.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise ProjectPermissionError(
-                str(resolved), str(resolved.parent),
+                str(resolved),
+                str(resolved.parent),
                 detail=f"Cannot create directory: {exc}",
             ) from exc
 
@@ -329,9 +331,7 @@ class ProjectManager:
         context._close()
         logger.info("Project closed: id=%s", context.metadata.project_id)
 
-    def validate_project(
-        self, path: Path, strict: bool = False
-    ) -> ValidationReport:
+    def validate_project(self, path: Path, strict: bool = False) -> ValidationReport:
         """Verify project structural integrity.
 
         Args:
@@ -531,7 +531,8 @@ def _test_writable(path: Path) -> None:
         probe.unlink()
     except OSError as exc:
         raise ProjectPermissionError(
-            str(path), str(path),
+            str(path),
+            str(path),
             detail=f"Directory is not writable: {exc}",
         ) from exc
 
@@ -564,7 +565,8 @@ def _write_project_yaml_atomic(root: Path, data: dict[str, Any]) -> None:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise ProjectPermissionError(
-            str(target_path), str(root),
+            str(target_path),
+            str(root),
             detail=f"Atomic write failed: {exc}",
         ) from exc
 

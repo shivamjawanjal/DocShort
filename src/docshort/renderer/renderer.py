@@ -291,6 +291,7 @@ class Renderer:
             background_color="#000000",
         )
 
+        assert self._frame_composer is not None  # guarded by caller (line 249)
         rendered = self._frame_composer.compose_frame(composition)
         frames.append(rendered)
 
@@ -375,7 +376,7 @@ def _validate_provider(provider: Any) -> None:
 
 def _build_result_metadata(
     request: RendererRequest,
-) -> dict[str, Any] | None:
+) -> dict[str, Any]:
     """Build result metadata from the request.
 
     Includes request paths and any existing request options.
@@ -385,7 +386,7 @@ def _build_result_metadata(
         request: The original rendering request.
 
     Returns:
-        A metadata dictionary, or None if there is nothing to include.
+        A metadata dictionary (always non-empty: request paths).
 
     """
     metadata: dict[str, Any] = {

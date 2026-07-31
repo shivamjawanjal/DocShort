@@ -58,19 +58,21 @@ __all__: list[str] = [
 _STAGE = "generation_report"
 
 # Segment class names used for type-distribution counting.
-_SEGMENT_CLASS_NAMES: frozenset[str] = frozenset({
-    "VideoClip",
-    "ImageClip",
-    "CaptionSegment",
-    "SubtitleSegment",
-    "NarrationClip",
-    "MusicClip",
-    "SFXClip",
-    "EffectSegment",
-    "CameraSegment",
-    "MotionSegment",
-    "Gap",
-})
+_SEGMENT_CLASS_NAMES: frozenset[str] = frozenset(
+    {
+        "VideoClip",
+        "ImageClip",
+        "CaptionSegment",
+        "SubtitleSegment",
+        "NarrationClip",
+        "MusicClip",
+        "SFXClip",
+        "EffectSegment",
+        "CameraSegment",
+        "MotionSegment",
+        "Gap",
+    }
+)
 
 
 class GenerationReporter:
@@ -144,9 +146,7 @@ class GenerationReporter:
                 segment_count += seg_count
                 for seg in track.segments:
                     type_name = _get_segment_type_name(seg)
-                    segment_type_counts[type_name] = (
-                        segment_type_counts.get(type_name, 0) + 1
-                    )
+                    segment_type_counts[type_name] = segment_type_counts.get(type_name, 0) + 1
 
         # -- Total duration --------------------------------------------------
         try:
@@ -264,15 +264,9 @@ def _compute_statistics(
     frame_rate: int,
 ) -> dict[str, Any]:
     """Compute derived statistics for the report."""
-    segments_per_scene = (
-        segment_count / scene_count if scene_count > 0 else 0.0
-    )
-    tracks_per_scene = (
-        track_count / scene_count if scene_count > 0 else 0.0
-    )
-    segments_per_track = (
-        segment_count / track_count if track_count > 0 else 0.0
-    )
+    segments_per_scene = segment_count / scene_count if scene_count > 0 else 0.0
+    tracks_per_scene = track_count / scene_count if scene_count > 0 else 0.0
+    segments_per_track = segment_count / track_count if track_count > 0 else 0.0
     gap_count = segment_type_counts.get("Gap", 0)
     non_gap_count = segment_count - gap_count
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from pathlib import Path
 
 import pytest
 
@@ -386,30 +387,30 @@ class TestEngineLifecycleEvents:
         assert payload["timeline_version"] == "2.0.0"
         assert payload["scene_count"] == 0
 
-    def test_load_emits_event(self) -> None:
+    def test_load_emits_event(self, tmp_path: Path) -> None:
         """Load emits TIMELINE_LOADED."""
         engine = _make_engine_with_timeline()
         engine.insert_scene(_make_scene("S1"))
-        tmp_path = "/tmp/test_load_events.json"
-        engine.save(tmp_path)
+        tmp_file = tmp_path / "test_load_events.json"
+        engine.save(tmp_file)
 
         engine2 = TimelineEngine()
         events: list[TimelineEvent] = []
         engine2.on_event(lambda e: events.append(e))
-        engine2.load(tmp_path)
+        engine2.load(tmp_file)
         assert len(events) == 1
         assert events[0].event_type == TIMELINE_LOADED
         payload = events[0].payload
         assert "scene_count" in payload
         assert "total_duration_ticks" in payload
 
-    def test_save_emits_event(self) -> None:
+    def test_save_emits_event(self, tmp_path: Path) -> None:
         """Save emits TIMELINE_SAVED."""
         engine = _make_engine_with_timeline()
         engine.insert_scene(_make_scene("S1"))
         events: list[TimelineEvent] = []
         engine.on_event(lambda e: events.append(e))
-        engine.save("/tmp/test_save_events.json")
+        engine.save(tmp_path / "test_save_events.json")
         assert len(events) == 1
         assert events[0].event_type == TIMELINE_SAVED
         payload = events[0].payload

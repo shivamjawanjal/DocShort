@@ -15,6 +15,8 @@ Usage:
     docshort timeline export [--path <dir>] [--json]
     docshort timeline stats [--path <dir>] [--json]
     docshort doctor [--path <dir>] [--strict] [--json]
+    docshort generate --prompt <text> [--path <dir>] [--duration <sec>]
+        [--style <style>] [--audience <aud>] [--tone <tone>] [--lang <code>] [--json]
     docshort version
 """
 
@@ -35,6 +37,7 @@ from docshort.cli.commands.asset import (
 from docshort.cli.commands.asset import (
     cmd_info as cmd_asset_info,
 )
+from docshort.cli.commands.generate import cmd_generate
 from docshort.cli.commands.project import cmd_doctor, cmd_info, cmd_init
 from docshort.cli.commands.timeline import (
     cmd_export as cmd_timeline_export,
@@ -90,7 +93,8 @@ def _build_parser() -> argparse.ArgumentParser:
     list_cmd = asset_sub.add_parser("list", help="List registered assets")
     list_cmd.add_argument("--path", help="Project root directory (default: cwd)")
     list_cmd.add_argument(
-        "--type", dest="asset_type",
+        "--type",
+        dest="asset_type",
         help="Filter by type (image, video, audio, ...)",
     )
     list_cmd.add_argument("--status", help="Filter by status (ready, in_use, archived, ...)")
@@ -120,7 +124,8 @@ def _build_parser() -> argparse.ArgumentParser:
     remove_cmd.add_argument("asset_id", help="Asset UUID")
     remove_cmd.add_argument("--path", help="Project root directory (default: cwd)")
     remove_cmd.add_argument(
-        "--delete-file", action="store_true",
+        "--delete-file",
+        action="store_true",
         help="Also delete the file from disk",
     )
     remove_cmd.add_argument("--json", action="store_true", help="Output in JSON format")
@@ -129,7 +134,8 @@ def _build_parser() -> argparse.ArgumentParser:
     discover_cmd = asset_sub.add_parser("discover", help="Scan for unregistered files")
     discover_cmd.add_argument("--path", help="Project root directory (default: cwd)")
     discover_cmd.add_argument(
-        "--auto-register", action="store_true",
+        "--auto-register",
+        action="store_true",
         help="Auto-register discovered files",
     )
     discover_cmd.add_argument("--json", action="store_true", help="Output in JSON format")
@@ -160,6 +166,21 @@ def _build_parser() -> argparse.ArgumentParser:
     doctor_parser.add_argument("--strict", action="store_true", help="Verify asset checksums")
     doctor_parser.add_argument("--json", action="store_true", help="Output in JSON format")
 
+    # generate
+    gen_parser = sub.add_parser("generate", help="Execute the full AI generation pipeline")
+    gen_parser.add_argument("--prompt", required=True, help="Topic or prompt for video generation")
+    gen_parser.add_argument("--path", help="Project root directory (default: cwd)")
+    gen_parser.add_argument(
+        "--duration",
+        type=float,
+        help="Target duration in seconds (overrides config)",
+    )
+    gen_parser.add_argument("--style", help="Script style (e.g. documentary, cinematic)")
+    gen_parser.add_argument("--audience", help="Target audience (e.g. general, technical)")
+    gen_parser.add_argument("--tone", help="Narrative tone (overrides config default)")
+    gen_parser.add_argument("--lang", default="en", help="ISO 639-1 language code (default: en)")
+    gen_parser.add_argument("--json", action="store_true", help="Output in JSON format")
+
     # version
     sub.add_parser("version", help="Show DocShort version")
 
@@ -173,6 +194,18 @@ def main() -> int:
 
     parser = _build_parser()
     args = parser.parse_args()
+
+    if args.command == "generate":
+        return cmd_generate(
+            path=args.path,
+            prompt=args.prompt,
+            duration=args.duration,
+            style=args.style,
+            audience=args.audience,
+            tone=args.tone,
+            language=args.lang,
+            json_output=args.json,
+        )
 
     if args.command == "version":
         ver = _pkg_version("docshort")
