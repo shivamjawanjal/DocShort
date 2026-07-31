@@ -4681,3 +4681,26 @@ docs, examples, structure. Documentation-only (no production code changed).
 ### Next Task
 Execute v0.1.0-rc1 tag commands (TASK-044 deliverable), push, verify CI badges,
 publish GitHub Release.
+
+## v0.1.0-rc1 — RELEASE EXECUTED (2026-07-31)
+
+### Actions
+- Committed the release-candidate state (TASK-041/042/043/044/045 + docs/releases/ + TASK-045 audit changes): 34f338a
+- Tagged and pushed annotated tag v0.1.0-rc1 (tag push triggered release.yml)
+- Clean-machine install verified: scripts/release_check.py PASSED; built wheel installed in a fresh venv -> DocShort AI v0.1.0
+- Release artifacts built locally: dist/docshort-0.1.0-py3-none-any.whl + docshort-0.1.0.tar.gz
+- CI verification:
+  - release.yml on tag v0.1.0-rc1: PASSED (windows 5m6s, macos 2m41s, ubuntu 2m18s) - binaries + wheel + sdist built and uploaded
+  - ci.yml on master push: FAILED with PRE-EXISTING issues (not regressions; red for weeks on prior commits):
+    1. Test Rust: FFmpeg not installed on runner -> audio tests (duck/engine/fade/gain) fail to spawn ffmpeg (NotFound)
+    2. Lint Python: ruff check src/ includes src/tests -> 293 pre-existing lint errors
+    3. Build: C++ stub cmake build fails
+  - Follow-up task recommended: install ffmpeg in ci.yml, scope ruff to src/docshort, fix or drop the C++ stub build job
+- GitHub Release published: https://github.com/shivamjawanjal/DocShort/releases/tag/v0.1.0-rc1
+  - Assets: wheel, sdist, docshort-renderer.exe (win), docshort-renderer-x86_64-apple-darwin, docshort-renderer-x86_64-unknown-linux-gnu
+  - Release notes: section 1 of docs/releases/v0.1.0-rc1.md
+- docs/releases/v0.1.0-rc1.md checklist updated to COMPLETE (post-tag commit)
+
+### Notes
+- The post-tag doc commit is NOT part of tag v0.1.0-rc1 (tag points at 34f338a).
+- Release freeze: recommend release owner lifts freeze or approves v0.1.0 final.
