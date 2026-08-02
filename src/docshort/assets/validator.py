@@ -325,6 +325,7 @@ def infer_mime_type(file_path: Path) -> str:
     ext = file_path.suffix.lower().lstrip(".")
     custom_mimes: dict[str, str] = {
         "srt": "application/x-subrip",
+        "wav": "audio/wav",
         "ass": "text/x-ssa",
         "woff2": "font/woff2",
         "yaml": "application/x-yaml",

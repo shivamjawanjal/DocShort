@@ -506,7 +506,7 @@ def _stem_from_path(path: str) -> str:
         The file stem.
 
     """
-    return os.path.splitext(os.path.basename(path))[0]
+    return os.path.splitext(path.replace("\\", "/").rsplit("/", 1)[-1])[0]
 
 
 def _parse_font_name_table(data: bytes) -> tuple[str, str] | None:
